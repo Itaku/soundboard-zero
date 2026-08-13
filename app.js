@@ -973,13 +973,27 @@ function gridSizeForDeck(deck) {
   return { cols: clampGridDim(entry?.cols, COLS), rows: clampGridDim(entry?.rows, ROWS) };
 }
 
+// Dense boards shed chrome (gap, padding, secondary labels via .dense/.tight)
+// as per-pad space shrinks, so even a 20×20 deck in a small window keeps every
+// pad inside the viewport — the fixed spacing would otherwise outgrow it.
+let gridDims = { cols: COLS, rows: ROWS };
+function applyBoardDensity() {
+  const board = document.getElementById('board');
+  const area = board.parentElement;
+  const unit = Math.min(area.clientHeight / gridDims.rows, area.clientWidth / gridDims.cols);
+  board.classList.toggle('dense', unit >= 16 && unit < 30);
+  board.classList.toggle('tight', unit < 16);
+}
+
 function buildGrid() {
   const board = document.getElementById('board');
   const { cols, rows } = gridSizeForDeck(currentDeck);
+  gridDims = { cols, rows };
   board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-  // Rows get a floor so tall decks stay legible and scroll (board-area is
-  // overflow-y: auto) instead of collapsing into unreachable slivers.
-  board.style.gridTemplateRows = `repeat(${rows}, minmax(38px, 1fr))`;
+  // No row floor: every pad must fit the window without scrolling, so tall
+  // decks compress their rows instead of overflowing the board-area.
+  board.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+  applyBoardDensity();
   board.innerHTML = '';
   // Records with an index beyond the visible grid are NOT deleted — they stay
   // in storage and reappear if the deck is grown again.
@@ -1994,10 +2008,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.6.0',
+    date: '2026-08-13',
+    improved: [
+      'The board now always fits your window — pads scale down so every button stays visible without scrolling, whatever the grid size or window shape.',
+    ],
+  },
   {
     version: '1.5.0',
     date: '2026-08-13',
@@ -2275,6 +2296,17 @@ importFileInput.addEventListener('change', () => { const f = importFileInput.fil
 
 // ── Unload guard ───────────────────────────────────────────────────────────
 window.addEventListener('beforeunload', e => { if (isAnythingPlaying()) { e.preventDefault(); e.returnValue = ''; } });
+
+// Pads scale with the window (the board never scrolls), so density and name
+// fit go stale on resize — re-run them once the resize settles.
+let nameRefitTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(nameRefitTimer);
+  nameRefitTimer = setTimeout(() => {
+    applyBoardDensity();
+    document.querySelectorAll('#board .cell-name').forEach(fitCellName);
+  }, 120);
+});
 
 // ── Init ───────────────────────────────────────────────────────────────────
 async function init() {
