@@ -227,6 +227,39 @@ strings registered via `addStrings(locale, …)`, then the key itself.
 attributes; `inject()` and modal helpers call it on what they insert. Changing
 language reloads the page.
 
+## Offline mode (`sw.js`)
+
+On HTTPS deployments `app.js` registers `sw.js`, a service worker that
+pre-caches the app shell (`./`, `app.js`, `style.css`, `tour.js`, `config.js`,
+`jszip.min.js`, `logo.png`, the locale registry + `en-US`) and serves every
+same-origin GET **stale-while-revalidate**: cached copy immediately, background
+network fetch updates the cache. After one online visit the board works with no
+connection — user audio already lives in IndexedDB.
+
+Design points that must hold:
+
+- **Base purity is preserved by runtime caching.** The worker never names an
+  add-on; add-on files get cached only because `index.html` fetches them on an
+  installed machine. The Cloudflare gate's `Cache-Control: no-store` on
+  `/addons/*` doesn't block this — that header governs HTTP caches, not the
+  Cache API (and the gate check already ran on the original request).
+- **`/api/*` is never intercepted** (health checks and signaling must reflect
+  real connectivity) and only plain 200, non-redirected, same-origin responses
+  are cached (a stored redirect breaks later offline navigations).
+- **Offline notice:** a pill above the now-playing display (`#offlineNotice`),
+  shown by `checkConnectivity()` in `app.js`. `navigator.onLine === false` is
+  trusted, but "online" is confirmed by probing `api/rt/health` (uninterceptable
+  by design, any HTTP response counts — a 404 on relay-less hosts still means
+  reachable); while offline it re-probes every 30s so the notice self-clears.
+- **Registration is HTTPS-only** (`location.protocol === 'https:'`): `file://`
+  has no service workers (and is already local), and skipping plain-http
+  localhost keeps dev servers uncached.
+- **Updates:** the cache name embeds a `VERSION` constant that must be bumped in
+  sync with `APP_VERSION` — the byte change is what triggers the browser to
+  install the new worker (which re-pre-caches, `skipWaiting`s, and deletes old
+  caches). `app.js` watches `updatefound` and shows a persistent "new version
+  ready" toast with a Reload button; nothing auto-reloads mid-show.
+
 ## Conventions & gotchas
 
 - **Display name vs functional ids:** "Soundboard Zero" is display-only. The DB

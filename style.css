@@ -288,6 +288,7 @@ body {
 
 /* ── Now-playing display ── */
 .now-playing {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -300,6 +301,30 @@ body {
   flex-shrink: 0;
   flex-direction: column;
   justify-content: center;
+}
+
+/* Offline warning pill, floated at the top edge of the now-playing box so it
+   never shifts the track/time layout. */
+.offline-notice {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2e2410;
+  border: 1px solid #8a6d1a;
+  color: #e8c15a;
+}
+.offline-notice[hidden] { display: none; }
+
+.light-mode .offline-notice {
+  background: #fdf6e3;
+  border-color: #d8b84a;
+  color: #8a6d1a;
 }
 
 .np-track {
@@ -1538,6 +1563,35 @@ body.light-mode {
   background: #fdf0f0;
   border-color: #e08080;
   color: #b03030;
+}
+
+/* Update toast: persistent (no auto-dismiss animation) with a reload button. */
+.toast--update {
+  background: #14222e;
+  border: 1px solid #2e6da4;
+  color: #9fc6e8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: toast-in 0.18s ease;
+}
+
+.toast-update-btn {
+  background: #2e6da4;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.toast-update-btn:hover { background: #3a80bd; }
+
+.light-mode .toast--update {
+  background: #eef5fb;
+  border-color: #7fb1dc;
+  color: #2a5d8a;
 }
 
 /* ── Export progress popup ── */

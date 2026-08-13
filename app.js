@@ -2058,10 +2058,31 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.9.1';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.9.1',
+    date: '2026-08-13',
+    fixed: [
+      'The offline warning is more dependable — it now checks real reachability, so it also appears when your Wi-Fi is up but the internet behind it is down, and clears itself once the connection returns.',
+    ],
+  },
+  {
+    version: '1.9.0',
+    date: '2026-08-13',
+    improved: [
+      'The now-playing display shows a small warning whenever your connection drops, so you always know you’re running offline.',
+    ],
+  },
+  {
+    version: '1.8.0',
+    date: '2026-08-13',
+    added: [
+      'Offline mode — after one normal visit, the board loads and plays with no internet connection. When a new version ships, a toast offers a one-click reload to update. (WebRTC Output still needs a connection.)',
+    ],
+  },
   {
     version: '1.7.0',
     date: '2026-08-13',
@@ -2206,6 +2227,76 @@ function closeWhatsNewModal() { whatsNewBackdrop.classList.remove('open'); }
 document.getElementById('btnWhatsNewClose').addEventListener('click', closeWhatsNewModal);
 whatsNewBackdrop.addEventListener('click', e => { if (e.target === whatsNewBackdrop) closeWhatsNewModal(); });
 document.getElementById('menuWhatsNew').addEventListener('click', () => { closeAllTopbarMenus(); openWhatsNewModal(); });
+
+// ── Offline mode ───────────────────────────────────────────────────────────
+// sw.js caches the app shell so the board loads with no connection. HTTPS
+// only: on file:// the files are already local, and skipping plain-http hosts
+// (local dev servers) keeps development uncached.
+function showUpdateToast() {
+  if (document.getElementById('updateToast')) return;
+  let c = document.getElementById('toastContainer');
+  if (!c) {
+    c = document.createElement('div');
+    c.id = 'toastContainer';
+    c.className = 'toast-container';
+    document.body.appendChild(c);
+  }
+  const toast = document.createElement('div');
+  toast.id = 'updateToast';
+  toast.className = 'toast toast--update';
+  const label = document.createElement('span');
+  label.textContent = t('update_ready');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-update-btn';
+  btn.textContent = t('update_reload');
+  btn.addEventListener('click', () => location.reload());
+  toast.append(label, btn);
+  c.appendChild(toast);
+}
+
+// Offline warning above the now-playing display. navigator.onLine alone isn't
+// trustworthy (it can stay true when only the LAN is up, or in a fresh
+// document), so when it claims "online" we confirm with a tiny probe of
+// api/rt/health — a path the service worker never intercepts, so it always
+// reflects real reachability (any HTTP response counts, even a 404 on hosts
+// without the relay). While offline, re-check every 30s so the notice clears
+// itself even if no 'online' event ever fires.
+const offlineNotice = document.getElementById('offlineNotice');
+let offlineRecheckTimer = null;
+async function checkConnectivity() {
+  clearTimeout(offlineRecheckTimer);
+  offlineRecheckTimer = null;
+  let offline;
+  if (!/^https?:$/.test(location.protocol)) {
+    offline = !navigator.onLine;              // file:// — nothing to probe
+  } else if (!navigator.onLine) {
+    offline = true;                           // the browser is sure — trust it
+  } else {
+    try { await fetch('api/rt/health', { cache: 'no-store' }); offline = false; }
+    catch (_e) { offline = true; }
+  }
+  if (offlineNotice) offlineNotice.hidden = !offline;
+  if (offline) offlineRecheckTimer = setTimeout(checkConnectivity, 30000);
+}
+window.addEventListener('online', checkConnectivity);
+window.addEventListener('offline', checkConnectivity);
+checkConnectivity();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const sw = reg.installing;
+        if (!sw) return;
+        sw.addEventListener('statechange', () => {
+          // 'installed' while a controller exists = an update, not first install.
+          if (sw.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast();
+        });
+      });
+    }).catch(() => {});
+  });
+}
 
 // ── Export / Import ────────────────────────────────────────────────────────
 function fileExt(fileName) { const m = (fileName || '').match(/\.([^.]+)$/); return m ? m[1].toLowerCase() : 'mp3'; }
