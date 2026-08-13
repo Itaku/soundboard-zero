@@ -118,6 +118,7 @@ window.SB_LOCALE = {
     // Offline / updates
     update_ready:             'A new version is ready.',
     update_reload:            'Reload',
+    offline_notice:           '⚠ Offline — playback works, streaming is unavailable',
 
     // Add-ons modal
     addons_title:             'Add-ons',

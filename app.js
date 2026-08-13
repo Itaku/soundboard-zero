@@ -2058,10 +2058,24 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.1';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.9.1',
+    date: '2026-08-13',
+    fixed: [
+      'The offline warning is more dependable — it now checks real reachability, so it also appears when your Wi-Fi is up but the internet behind it is down, and clears itself once the connection returns.',
+    ],
+  },
+  {
+    version: '1.9.0',
+    date: '2026-08-13',
+    improved: [
+      'The now-playing display shows a small warning whenever your connection drops, so you always know you’re running offline.',
+    ],
+  },
   {
     version: '1.8.0',
     date: '2026-08-13',
@@ -2240,6 +2254,34 @@ function showUpdateToast() {
   toast.append(label, btn);
   c.appendChild(toast);
 }
+
+// Offline warning above the now-playing display. navigator.onLine alone isn't
+// trustworthy (it can stay true when only the LAN is up, or in a fresh
+// document), so when it claims "online" we confirm with a tiny probe of
+// api/rt/health — a path the service worker never intercepts, so it always
+// reflects real reachability (any HTTP response counts, even a 404 on hosts
+// without the relay). While offline, re-check every 30s so the notice clears
+// itself even if no 'online' event ever fires.
+const offlineNotice = document.getElementById('offlineNotice');
+let offlineRecheckTimer = null;
+async function checkConnectivity() {
+  clearTimeout(offlineRecheckTimer);
+  offlineRecheckTimer = null;
+  let offline;
+  if (!/^https?:$/.test(location.protocol)) {
+    offline = !navigator.onLine;              // file:// — nothing to probe
+  } else if (!navigator.onLine) {
+    offline = true;                           // the browser is sure — trust it
+  } else {
+    try { await fetch('api/rt/health', { cache: 'no-store' }); offline = false; }
+    catch (_e) { offline = true; }
+  }
+  if (offlineNotice) offlineNotice.hidden = !offline;
+  if (offline) offlineRecheckTimer = setTimeout(checkConnectivity, 30000);
+}
+window.addEventListener('online', checkConnectivity);
+window.addEventListener('offline', checkConnectivity);
+checkConnectivity();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => {

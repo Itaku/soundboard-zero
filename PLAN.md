@@ -66,8 +66,9 @@ Soundboard x Companion/
 - **First-run Guided Tour** (see below), replayable from Settings → Guided Tour.
 - **Offline mode:** on HTTPS deployments, `sw.js` caches the app shell
   (stale-while-revalidate), so after one online visit the board loads and plays
-  with no connection — audio is already local (IndexedDB). A persistent toast
-  offers a one-click reload when a new deploy is ready. WebRTC Output is the
+  with no connection — audio is already local (IndexedDB). A warning pill above
+  the now-playing display appears while the connection is down, and a
+  persistent toast offers a one-click reload when a new deploy is ready. WebRTC Output is the
   only feature that needs the internet; Companion triggers are LAN-only and
   keep working.
 

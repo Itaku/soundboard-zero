@@ -246,6 +246,11 @@ Design points that must hold:
 - **`/api/*` is never intercepted** (health checks and signaling must reflect
   real connectivity) and only plain 200, non-redirected, same-origin responses
   are cached (a stored redirect breaks later offline navigations).
+- **Offline notice:** a pill above the now-playing display (`#offlineNotice`),
+  shown by `checkConnectivity()` in `app.js`. `navigator.onLine === false` is
+  trusted, but "online" is confirmed by probing `api/rt/health` (uninterceptable
+  by design, any HTTP response counts — a 404 on relay-less hosts still means
+  reachable); while offline it re-probes every 30s so the notice self-clears.
 - **Registration is HTTPS-only** (`location.protocol === 'https:'`): `file://`
   has no service workers (and is already local), and skipping plain-http
   localhost keeps dev servers uncached.

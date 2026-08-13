@@ -288,6 +288,7 @@ body {
 
 /* ── Now-playing display ── */
 .now-playing {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -300,6 +301,30 @@ body {
   flex-shrink: 0;
   flex-direction: column;
   justify-content: center;
+}
+
+/* Offline warning pill, floated at the top edge of the now-playing box so it
+   never shifts the track/time layout. */
+.offline-notice {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2e2410;
+  border: 1px solid #8a6d1a;
+  color: #e8c15a;
+}
+.offline-notice[hidden] { display: none; }
+
+.light-mode .offline-notice {
+  background: #fdf6e3;
+  border-color: #d8b84a;
+  color: #8a6d1a;
 }
 
 .np-track {
