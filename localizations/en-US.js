@@ -115,6 +115,10 @@ window.SB_LOCALE = {
     // Toast messages
     toast_decode_error:       'Could not decode “{name}” — try converting it to MP3 or WAV.',
 
+    // Offline / updates
+    update_ready:             'A new version is ready.',
+    update_reload:            'Reload',
+
     // Add-ons modal
     addons_title:             'Add-ons',
     addons_code_placeholder:  'Addon code',

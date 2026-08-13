@@ -19,6 +19,7 @@ Soundboard x Companion/
   tour.js             self-contained first-run guided tour
   config.js           optional static per-deck Companion triggers (empty by default)
   stream.html         standalone WebRTC Output listener page (/stream/<session id>)
+  sw.js               service worker: offline shell cache (HTTPS deployments only)
   jszip.min.js        vendored, for ZIP export/import
   logo.png            toolbar logo
   localizations/
@@ -63,6 +64,12 @@ Soundboard x Companion/
 - **Drag-to-rearrange** buttons (lock/unlock), **Light/Dark** theme, **Preferences**,
   **Add-ons** manager, **Language**, and **Export/Import** (ZIP).
 - **First-run Guided Tour** (see below), replayable from Settings → Guided Tour.
+- **Offline mode:** on HTTPS deployments, `sw.js` caches the app shell
+  (stale-while-revalidate), so after one online visit the board loads and plays
+  with no connection — audio is already local (IndexedDB). A persistent toast
+  offers a one-click reload when a new deploy is ready. WebRTC Output is the
+  only feature that needs the internet; Companion triggers are LAN-only and
+  keep working.
 
 ## Add-on platform (SB_API)
 The base exposes `window.SB_API` — a small, general extension surface created

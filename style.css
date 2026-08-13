@@ -1540,6 +1540,35 @@ body.light-mode {
   color: #b03030;
 }
 
+/* Update toast: persistent (no auto-dismiss animation) with a reload button. */
+.toast--update {
+  background: #14222e;
+  border: 1px solid #2e6da4;
+  color: #9fc6e8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: toast-in 0.18s ease;
+}
+
+.toast-update-btn {
+  background: #2e6da4;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.toast-update-btn:hover { background: #3a80bd; }
+
+.light-mode .toast--update {
+  background: #eef5fb;
+  border-color: #7fb1dc;
+  color: #2a5d8a;
+}
+
 /* ── Export progress popup ── */
 .export-progress-popup {
   display: none;
