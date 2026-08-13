@@ -125,17 +125,20 @@ audio" bug):
 - **Identity `onended`:** a source's `ended` handler only clears `active` when it
   *is* the active source (`active.source === source`). A stale fade ending after a
   re-trigger must never null the new `active`.
-- **STOP / new normal play** call `stopImmediate()`, which kills `active` **and**
-  every node in `extraNodes`. So nothing is ever orphaned and rapid taps can't
-  pile up overlapping audio.
+- **STOP** calls `stopImmediate()`, which kills `active` **and** every node in
+  `extraNodes`. **Each new normal play** first kills every node in `extraNodes`,
+  then releases the old `active` into a short fade (`fadeOutActive(null,
+  SWAP_FADE)`, 0.5 s) instead of hard-cutting it. Either way nothing is ever
+  orphaned and rapid taps can't pile up overlapping audio — at most one fading
+  tail exists, and the next play kills it.
 - **`isAnythingPlaying()`** = `active || extraNodes.size > 0 || addon checks`, so
   STOP/FADE stay enabled while any sound — including a fade tail — is audible.
 
 Operations:
 - `playCell(i)`: overlay button → `playOverlay` (layer, don't touch `active`).
-  Same active index → toggle fade or resume. Else → `stopImmediate()` then start
-  and set `active`. Async (`await getBuffer`); the overlay/identity rules absorb
-  the re-entrancy.
+  Same active index → toggle fade or resume. Else → `killExtraNodes()` +
+  `fadeOutActive(null, SWAP_FADE)` then start and set `active`. Async
+  (`await getBuffer`); the overlay/identity rules absorb the re-entrancy.
 - `playOverlay(i, buffer)`: start, add to `extraNodes`, never set `active`, never
   advance the queue or stop add-on audio.
 - `fadeOutActive()`: ramp `active`'s gain to 0, move it to `extraNodes` with a
