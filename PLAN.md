@@ -33,7 +33,8 @@ Soundboard x Companion/
 
 ## Features
 - **Grid:** per-deck size, default 5×8 (columns × rows set in Settings → Decks,
-  1–20 each; tall boards scroll). Click an assigned cell to play its audio and/or fire
+  1–20 each; the board always fits the window — pads shrink rather than scroll).
+  Click an assigned cell to play its audio and/or fire
   its Companion trigger. Right-click for the context menu (Edit / Add to Queue /
   Clear / Add file).
 - **Playback (Web Audio):** 1s fade on same-button toggle and on FADE OUT;

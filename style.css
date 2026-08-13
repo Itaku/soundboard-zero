@@ -446,12 +446,12 @@ body {
 /* ── Board area ── */
 .board-area {
   flex: 1;
-  /* Tall custom grids scroll vertically rather than clipping unreachable rows. */
-  overflow-y: auto;
-  overflow-x: hidden;
+  /* The board never scrolls — pads shrink so every one fits the window. */
+  overflow: hidden;
   background: #2a2a2a;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .board {
@@ -460,11 +460,20 @@ body {
   grid-template-rows: repeat(8, 1fr);      /* JS overrides per deck */
   gap: 5px;
   flex: 1;
-  /* min-content (not 0) so an oversized grid grows the flex child and the
-     board-area scrollbar can actually reach it. */
-  min-height: min-content;
+  /* 0 (not min-content) so the grid is capped at the board-area's height and
+     rows compress to fit rather than growing past the window. */
+  min-height: 0;
   padding: 8px;
 }
+
+/* Density steps (set by JS from per-pad space): fixed spacing shrinks so a
+   large grid in a small window still fits every pad on screen. */
+.board.dense { gap: 3px; padding: 4px; }
+.board.dense .cell { padding: 2px 5px; }
+.board.tight { gap: 1px; padding: 2px; }
+.board.tight .cell { padding: 0 2px; border-radius: 3px; }
+.board.tight .cell-companion,
+.board.tight .cell-time { display: none; }
 
 /* ── Cells ── */
 .cell {
