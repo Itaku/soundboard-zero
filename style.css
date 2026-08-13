@@ -542,11 +542,26 @@ body {
   overflow: hidden;
 }
 
+/* Track length, anchored to the pad's corner so it never squeezes the name. */
+.cell-time {
+  position: absolute;
+  bottom: 3px;
+  right: 5px;
+  font-size: 0.55rem;
+  color: #606060;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .cell.playing .cell-name  { color: #7de0a0; }
 .cell.playing .cell-companion { color: #4caf6e; }
+.cell.playing .cell-time  { color: #4caf6e; }
 
 .cell.fading .cell-name { color: #d4a030; }
 .cell.fading .cell-companion { color: #b07820; }
+.cell.fading .cell-time { color: #b07820; }
 
 .cell-empty-hint {
   font-size: 0.6rem;
@@ -1258,12 +1273,15 @@ body.light-mode {
 
 .light-mode .cell-name       { color: #1a1a1a; }
 .light-mode .cell-companion  { color: #888; }
+.light-mode .cell-time       { color: #a0a0a0; }
 .light-mode .cell-empty-hint { color: #c0c0c0; }
 
 .light-mode .cell.playing .cell-name      { color: #1b4d2a; }
 .light-mode .cell.playing .cell-companion { color: #3a8a55; }
+.light-mode .cell.playing .cell-time      { color: #3a8a55; }
 .light-mode .cell.fading  .cell-name      { color: #4a3000; }
 .light-mode .cell.fading  .cell-companion { color: #9a6a10; }
+.light-mode .cell.fading  .cell-time      { color: #9a6a10; }
 
 /* ── Cell context menu ── */
 .cell-context-menu {

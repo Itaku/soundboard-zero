@@ -67,7 +67,7 @@ extension is "mutate the payload," not return values.
 | `deck:build` | building the deck `<select>` | `{ select, appendOption, beginGroup, endGroup }` | append its own decks/optgroups |
 | `deck:load` *(async)* | after base loads a deck's buttons | `{ deck, buttons }` | add records to the `buttons` map |
 | `deck:switch` | deck changed | `{ deck, previousDeck }` | refresh its panels |
-| `cell:render` | drawing a cell | `{ index, el, record, nameHandled, companionHandled }` | draw into `el`; set flags to suppress base name/companion |
+| `cell:render` | drawing a cell | `{ index, el, record, nameHandled, companionHandled, timeHandled }` | draw into `el`; set flags to suppress base name/companion/track-time badge |
 | `cell:play` | a cell fired | `{ index, record, hasAudio, overlay? }` (`overlay` present only on overlay/no-audio plays) | react to playback |
 | `cell:click` | a cell clicked | `{ index, record }` | — |
 | `modal:open` | button modal opened | `{ index, mode, record }` | populate injected fields |
