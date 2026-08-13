@@ -1030,6 +1030,9 @@ const inputOverlay   = document.getElementById('inputOverlay');
 const btnSave        = document.getElementById('btnSave');
 const btnClear       = document.getElementById('btnClear');
 const btnCancel      = document.getElementById('btnCancel');
+// Last value the Name field was autofilled with from a track. Autofill only
+// ever replaces an empty name or this value — never a user-typed name.
+let modalNameAutofill = null;
 
 async function openModal(index, mode = 'full') {
   modalTargetIndex = index;
@@ -1050,6 +1053,11 @@ async function openModal(index, mode = 'full') {
   });
   if (inputOverlay) inputOverlay.checked = !!record?.overlay;
 
+  // If the saved name matches the assigned track's name, treat it as an
+  // autofill so switching tracks keeps the name in sync.
+  const assigned = mediaItems.find(m => m.id === record?.mediaId);
+  modalNameAutofill = (assigned && record?.name === assigned.name.trim()) ? assigned.name.trim() : null;
+
   modalTitle.textContent = mode === 'file' ? t('modal_add_file') : t('modal_btn_props');
   btnClear.style.display = mode === 'file' ? 'none' : '';
 
@@ -1063,6 +1071,14 @@ function closeModal() { backdrop.classList.remove('open'); modalTargetIndex = nu
 inputCompanion.addEventListener('input', () => {
   const val = inputCompanion.value.trim();
   inputCompanion.classList.toggle('invalid', !(val === '' || /^\d+\/\d+\/\d+$/.test(val)));
+});
+
+inputMedia.addEventListener('change', () => {
+  const current = inputName.value.trim();
+  if (current !== '' && current !== modalNameAutofill) return;
+  const track = mediaItems.find(m => m.id === inputMedia.value);
+  modalNameAutofill = track ? track.name.trim() : null;
+  inputName.value = modalNameAutofill || '';
 });
 
 btnSave.addEventListener('click', async () => {
@@ -1923,10 +1939,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.4.0',
+    date: '2026-08-13',
+    added: [
+      'Button names autofill from the assigned track — pick an audio file and the name fills in for you. Type your own name and it stays put; autofilled names follow along when you switch tracks.',
+    ],
+  },
   {
     version: '1.3.0',
     date: '2026-07-29',
