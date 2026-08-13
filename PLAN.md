@@ -114,6 +114,9 @@ covers base features only.
   (keyPath `'id'`), plus any stores add-ons register.
 - **Button record:** `{ deck, index, name, companion, mediaId, fileName, overlay }`
   (add-ons may add their own fields).
+- **Media record:** `{ id, name, fileName, audioBlob, duration }` — `duration`
+  (seconds) is probed from metadata on upload and backfilled in the background
+  for older libraries; it feeds the track-time badge on pads.
 - **localStorage:** `companionIp`, `sbDecks`, `sbPrefs`, `sbTheme`, `sbAddons`,
   `sbInstalledAddons`, `sbLocale`, `sbTourSeen` (add-ons may use their own keys).
 - **Export/Import:** v3 ZIP (`config.json` + media/audio files). Clean break — no
