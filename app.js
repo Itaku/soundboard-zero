@@ -913,7 +913,7 @@ function updateCellDisplay(index) {
   const record = buttons.get(index);
 
   el.innerHTML = '';
-  el.classList.remove('assigned');
+  el.classList.remove('assigned', 'session-played');
 
   if (!record) {
     const hint = document.createElement('span');
@@ -924,6 +924,7 @@ function updateCellDisplay(index) {
   }
 
   el.classList.add('assigned');
+  if (sessionHas(index, record)) el.classList.add('session-played');
 
   // Add-ons render first. They can set render.nameHandled / render.companionHandled /
   // render.timeHandled to tell the base to skip its default name / companion
@@ -1523,6 +1524,55 @@ quickPlayBtn.addEventListener('click', e => {
 });
 quickPlayPanel.addEventListener('click', e => e.stopPropagation());
 
+// ── Session ────────────────────────────────────────────────────────────────
+// Tracks which pads have been fired since "Start Session" so the operator can
+// see at a glance what already went out. Marks are keyed by storage deck +
+// index (so they follow the button across deck switches) and persisted, so an
+// accidental mid-show reload doesn't lose them. Ending the session unmarks all.
+const SESSION_KEY = 'sbSession';
+let sessionActive = false;
+let sessionPlayed = new Set();          // entries: '<storageDeck>::<index>'
+try {
+  const savedSession = JSON.parse(localStorage.getItem(SESSION_KEY));
+  if (savedSession?.active) { sessionActive = true; sessionPlayed = new Set(savedSession.played || []); }
+} catch (_) {}
+
+function saveSession() {
+  if (sessionActive) localStorage.setItem(SESSION_KEY, JSON.stringify({ active: true, played: [...sessionPlayed] }));
+  else localStorage.removeItem(SESSION_KEY);
+}
+function sessionKeyFor(index, record) {
+  return (record?.deck ?? SB_API.getStorageDeck(index, record)) + '::' + index;
+}
+function sessionHas(index, record) {
+  return sessionActive && sessionPlayed.has(sessionKeyFor(index, record));
+}
+
+const sessionBtn = document.getElementById('sessionBtn');
+function updateSessionBtn() {
+  sessionBtn.textContent = t(sessionActive ? 'nav_session_end' : 'nav_session_start');
+  sessionBtn.title       = t(sessionActive ? 'session_end_title' : 'session_start_title');
+  sessionBtn.classList.toggle('session-on', sessionActive);
+}
+sessionBtn.addEventListener('click', () => {
+  sessionActive = !sessionActive;
+  sessionPlayed.clear();                // start fresh; end = unmark everything
+  saveSession();
+  document.querySelectorAll('#board .cell.session-played').forEach(c => c.classList.remove('session-played'));
+  updateSessionBtn();
+});
+updateSessionBtn();
+
+// Every play path — audio, overlay, companion-only, queue — emits 'cell:play'.
+SB_API.on('cell:play', ({ index, record }) => {
+  if (!sessionActive || !(index >= 0)) return;
+  const key = sessionKeyFor(index, record);
+  if (sessionPlayed.has(key)) return;
+  sessionPlayed.add(key);
+  saveSession();
+  cellEl(index)?.classList.add('session-played');
+});
+
 // ── Companion IP modal ─────────────────────────────────────────────────────
 const ipBackdrop = document.getElementById('ipBackdrop');
 const inputIp    = document.getElementById('inputIp');
@@ -2008,10 +2058,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.7.0',
+    date: '2026-08-13',
+    added: [
+      'Sessions — press Start Session and every pad you fire gets a corner check mark, so you can see at a glance what has already been played. Marks follow their buttons across decks and survive a reload; End Session clears them all.',
+    ],
+  },
   {
     version: '1.6.0',
     date: '2026-08-13',

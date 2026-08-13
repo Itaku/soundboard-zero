@@ -84,6 +84,29 @@ body {
   color: #ddd;
 }
 
+/* Session toggle: a live-session ("End Session") state gets a red record dot. */
+.session-btn.session-on {
+  background: #2a1414;
+  border-color: #6e2a2a;
+  color: #ff9d9d;
+}
+
+.session-btn.session-on:hover {
+  background: #331919;
+  border-color: #8a3535;
+  color: #ffb5b5;
+}
+
+.session-btn.session-on::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e05555;
+  box-shadow: 0 0 6px rgba(224, 85, 85, 0.8);
+  flex-shrink: 0;
+}
+
 .topbar-dropdown {
   display: none;
   position: absolute;
@@ -563,6 +586,23 @@ body {
   line-height: 1;
   pointer-events: none;
 }
+
+/* Session "already played" check, corner-anchored like .cell-time. Stays
+   visible even on tight boards — it's the session's whole point. */
+.cell.session-played::after {
+  content: '✓';
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #58b97c;
+  pointer-events: none;
+}
+
+.cell.playing.session-played::after { color: #7de0a0; }
+.board.tight .cell.session-played::after { font-size: 0.5rem; top: 1px; right: 2px; }
 
 .cell.playing .cell-name  { color: #7de0a0; }
 .cell.playing .cell-companion { color: #4caf6e; }
@@ -1291,6 +1331,21 @@ body.light-mode {
 .light-mode .cell.fading  .cell-name      { color: #4a3000; }
 .light-mode .cell.fading  .cell-companion { color: #9a6a10; }
 .light-mode .cell.fading  .cell-time      { color: #9a6a10; }
+
+.light-mode .cell.session-played::after         { color: #2f9457; }
+.light-mode .cell.playing.session-played::after { color: #1b5e30; }
+
+.light-mode .session-btn.session-on {
+  background: #fdeaea;
+  border-color: #e8b8b8;
+  color: #a83232;
+}
+
+.light-mode .session-btn.session-on:hover {
+  background: #fadcdc;
+  border-color: #d8a0a0;
+  color: #8f2525;
+}
 
 /* ── Cell context menu ── */
 .cell-context-menu {

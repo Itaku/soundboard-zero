@@ -53,6 +53,11 @@ Soundboard x Companion/
   stored once and referenced by buttons via `mediaId`.
 - **Quick Play** panel (play any library item instantly; right-click → queue) and
   a **Queue** bar (sequential playback).
+- **Sessions:** a topbar Start/End Session toggle. While a session is active,
+  every pad fired (audio, overlay, or Companion-only — anything that emits
+  `cell:play`) gets a corner check mark. Marks are keyed by storage deck +
+  index, survive deck switches and reloads (`localStorage.sbSession`), and
+  End Session unmarks everything.
 - **Companion integration:** `POST /api/location/<page/row/col>/press` on click;
   Companion IP set in a modal (`localStorage.companionIp`).
 - **Drag-to-rearrange** buttons (lock/unlock), **Light/Dark** theme, **Preferences**,
@@ -119,7 +124,8 @@ covers base features only.
   (seconds) is probed from metadata on upload and backfilled in the background
   for older libraries; it feeds the track-time badge on pads.
 - **localStorage:** `companionIp`, `sbDecks`, `sbPrefs`, `sbTheme`, `sbAddons`,
-  `sbInstalledAddons`, `sbLocale`, `sbTourSeen` (add-ons may use their own keys).
+  `sbInstalledAddons`, `sbLocale`, `sbTourSeen`, `sbSession` (add-ons may use
+  their own keys).
 - **Export/Import:** v3 ZIP (`config.json` + media/audio files). Clean break — no
   legacy-JSON import or inline-audio migration. Add-ons add their data via the
   `export`/`import` events. Importing a config that enables an add-on not loaded
