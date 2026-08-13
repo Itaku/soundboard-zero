@@ -389,6 +389,34 @@ async function loadMediaItems() {
   mediaItems.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Read a track's length from its metadata via an <audio> probe — no
+// AudioContext (so no user-gesture requirement) and no full PCM decode.
+function probeMediaDuration(blob) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(blob);
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    const done = d => { URL.revokeObjectURL(url); probe.removeAttribute('src'); resolve(d); };
+    probe.onloadedmetadata = () => done(Number.isFinite(probe.duration) ? probe.duration : null);
+    probe.onerror = () => done(null);
+    probe.src = url;
+  });
+}
+
+// Durations are probed once and persisted on the media record. Libraries saved
+// before durations existed are filled in here, one file at a time in the
+// background, so the badges appear without blocking boot.
+async function backfillMediaDurations() {
+  for (const item of mediaItems) {
+    if (Number.isFinite(item.duration) || !item.audioBlob) continue;
+    const d = await probeMediaDuration(item.audioBlob);
+    if (!Number.isFinite(d)) continue;
+    item.duration = d;
+    await dbPutMedia(item);
+    buttons.forEach((rec, i) => { if (rec.mediaId === item.id) updateCellDisplay(i); });
+  }
+}
+
 // ── Pending import (two-phase, survives a reload) ──────────────────────────
 function dbPutPending(blob) {
   return new Promise((resolve, reject) => {
@@ -506,6 +534,16 @@ function formatRemaining(seconds) {
   return `${sign}${mm}:${ss}.${t10}`;
 }
 
+// Track length for the pad badge: M:SS (or H:MM:SS), sub-second clips round up
+// so a real track never reads 0:00.
+function formatTrackTime(seconds) {
+  const total = Math.max(1, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = (total % 60).toString().padStart(2, '0');
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
 function updateDisplay() {
   if (!active) {
     npTrackEl.textContent  = '—';
@@ -559,7 +597,8 @@ function fitCellName(el) {
   let size = MAX;
   if (parent.classList.contains('cell')) {
     let avail = parent.clientHeight;
-    parent.querySelectorAll(':scope > *').forEach(ch => { if (ch !== el) avail -= ch.offsetHeight; });
+    // .cell-time is corner-anchored (absolute) — it takes no stacking height.
+    parent.querySelectorAll(':scope > *').forEach(ch => { if (ch !== el && !ch.classList.contains('cell-time')) avail -= ch.offsetHeight; });
     if (avail < MIN * LINE) { el.style.display = 'none'; return; }  // no room for a legible name
     el.style.display = '';
     size = Math.min(size, Math.floor(avail / LINE));
@@ -881,9 +920,10 @@ function updateCellDisplay(index) {
 
   el.classList.add('assigned');
 
-  // Add-ons render first. They can set render.nameHandled / render.companionHandled
-  // to tell the base to skip its default name / companion label for this cell.
-  const render = { index, el, record, nameHandled: false, companionHandled: false };
+  // Add-ons render first. They can set render.nameHandled / render.companionHandled /
+  // render.timeHandled to tell the base to skip its default name / companion
+  // label / track-time badge for this cell.
+  const render = { index, el, record, nameHandled: false, companionHandled: false, timeHandled: false };
   SB_API.emit('cell:render', render);
 
   let nameEl = null;
@@ -898,6 +938,13 @@ function updateCellDisplay(index) {
     comp.className = 'cell-companion';
     comp.textContent = record.companion;
     el.appendChild(comp);
+  }
+  const media = record.mediaId ? mediaItems.find(m => m.id === record.mediaId) : null;
+  if (media?.duration > 0 && !render.timeHandled) {
+    const time = document.createElement('span');
+    time.className = 'cell-time';
+    time.textContent = formatTrackTime(media.duration);
+    el.appendChild(time);
   }
   // Fit after the companion label exists — the fit is height-aware and must
   // see the cell's final contents.
@@ -1791,8 +1838,11 @@ mediaFileInput.addEventListener('change', async () => {
   for (const file of files) {
     const id = crypto.randomUUID();
     const name = file.name.replace(/\.[^.]+$/, '');
-    await dbPutMedia({ id, name, fileName: file.name, audioBlob: file });
-    mediaItems.push({ id, name, fileName: file.name, audioBlob: file });
+    const duration = await probeMediaDuration(file);
+    const item = { id, name, fileName: file.name, audioBlob: file };
+    if (Number.isFinite(duration)) item.duration = duration;
+    await dbPutMedia(item);
+    mediaItems.push(item);
   }
   mediaItems.sort((a, b) => a.name.localeCompare(b.name));
   buildMediaList(); buildQuickPlayPanel();
@@ -1923,10 +1973,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.4.0',
+    date: '2026-08-13',
+    added: [
+      'Track times on pads — every pad with audio shows the track’s length in its corner, so you can see how long a clip runs before you fire it.',
+    ],
+  },
   {
     version: '1.3.0',
     date: '2026-07-29',
@@ -2068,7 +2125,7 @@ async function exportConfig() {
     for (const item of allMedia) {
       const zipPath = `media/${item.id}.${fileExt(item.fileName)}`;
       if (item.audioBlob) zip.file(zipPath, item.audioBlob);
-      mediaConfig.push({ id: item.id, name: item.name, fileName: item.fileName, zipPath });
+      mediaConfig.push({ id: item.id, name: item.name, fileName: item.fileName, duration: item.duration, zipPath });
     }
     const buttonsConfig = allButtons.map(r => ({ ...r }));
 
@@ -2118,6 +2175,7 @@ async function applyImport(config, zip) {
 
   const mediaRecords = await Promise.all((config.media || []).map(async item => {
     const record = { id: item.id, name: item.name, fileName: item.fileName };
+    if (Number.isFinite(item.duration)) record.duration = item.duration;
     const entry = item.zipPath && zip.file(item.zipPath);
     if (entry) record.audioBlob = new Blob([await entry.async('arraybuffer')], { type: `audio/${fileExt(item.fileName)}` });
     return record;
@@ -2219,6 +2277,8 @@ async function init() {
   SB_API._ready = true;
   SB_API.emit('app:ready', {});
   applyLocale();      // localize anything add-ons injected
+
+  backfillMediaDurations();   // deliberately not awaited — badges fill in as probed
 }
 
 applyLocale();
