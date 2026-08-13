@@ -8,6 +8,10 @@ window.SB_LOCALE = {
     nav_quick_play:           'Quick Play',
     nav_media:                'Media',
     nav_settings:             'Settings',
+    nav_session_start:        'Start Session',
+    nav_session_end:          'End Session',
+    session_start_title:      'Start tracking which pads you play',
+    session_end_title:        'End the session and clear all played marks',
 
     // Settings menu items
     menu_decks:               'Decks',
