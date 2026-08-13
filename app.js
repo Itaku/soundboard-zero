@@ -14,6 +14,7 @@ const MEDIA_STORE  = 'media';        // keyPath 'id'
 const PENDING_STORE = 'pending';     // keyPath 'id' — survives a reload for two-phase import
 const FADE_DURATION = 1.0;
 const PAUSE_FADE    = 0.5;
+const SWAP_FADE     = 0.5;   // fade applied to the outgoing track when a new one starts
 
 function deckValue(name) { return (name || '').toLowerCase().replace(/\s+/g, '-'); }
 
@@ -641,7 +642,7 @@ function startTimer() { clearInterval(timerInterval); timerInterval = setInterva
 function stopTimer()  { clearInterval(timerInterval); timerInterval = null; }
 
 // ── Playback ───────────────────────────────────────────────────────────────
-function fadeOutActive(callback) {
+function fadeOutActive(callback, duration = FADE_DURATION) {
   if (!active) { callback?.(); return; }
   if (active.paused) {
     cellEl(active.index)?.classList.remove('playing', 'fading');
@@ -655,7 +656,7 @@ function fadeOutActive(callback) {
   cell?.classList.add('fading');
   gain.gain.cancelScheduledValues(audioCtx.currentTime);
   gain.gain.setValueAtTime(gain.gain.value, audioCtx.currentTime);
-  gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + FADE_DURATION);
+  gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
   // Release the source to fade independently, but keep tracking it so STOP /
   // the next play can still silence it (and so it counts as "playing").
   const node = { source, gain, index, timeout: null };
@@ -666,7 +667,7 @@ function fadeOutActive(callback) {
     if (!active) { stopTimer(); updateDisplay(); }
     updateButtonStates();
     callback?.();
-  }, FADE_DURATION * 1000);
+  }, duration * 1000);
   extraNodes.add(node);
   active = null;
   updateButtonStates();
@@ -756,7 +757,10 @@ async function playCell(index) {
   if (isActive && !active.paused) { fadeOutActive(); return; }
   if (isActive && active.paused)  { pauseResume(); return; }
 
-  stopImmediate();
+  // Ease the outgoing track out instead of hard-cutting it. Prior fades and
+  // overlays are still killed first, so rapid triggers can't pile up audio.
+  killExtraNodes();
+  fadeOutActive(null, SWAP_FADE);
 
   const gain = audioCtx.createGain();
   gain.gain.setValueAtTime(1, audioCtx.currentTime);
@@ -820,7 +824,8 @@ async function playMediaDirect(item) {
   SB_API.emit('transport:stopaddon', {});
 
   if (active && active.index === -1 && active.mediaId === item.mediaId && !active.paused) { fadeOutActive(); return; }
-  stopImmediate();
+  killExtraNodes();
+  fadeOutActive(null, SWAP_FADE);
 
   let buffer = quickPlayBufferCache.get(item.mediaId);
   if (!buffer) {
@@ -1989,10 +1994,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.5.0',
+    date: '2026-08-13',
+    improved: [
+      'Starting a new song while another is playing now fades the previous track out over half a second instead of cutting it off — track changes sound smooth on air.',
+    ],
+  },
   {
     version: '1.4.0',
     date: '2026-08-13',
