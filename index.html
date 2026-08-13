@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soundboard Zero</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    (function () {
+      // Theme (applied before paint to avoid a flash)
+      if (localStorage.getItem('sbTheme') === 'light') document.documentElement.classList.add('light-mode');
+
+      // Load installed add-ons. addon.js registers metadata; the css/js load
+      // only when the add-on is enabled. Add-on scripts push onto
+      // SB_ADDON_QUEUE, which app.js flushes when it creates SB_API.
+      try {
+        var inst   = JSON.parse(localStorage.getItem('sbInstalledAddons') || '[]');
+        var states = JSON.parse(localStorage.getItem('sbAddons') || '{}');
+        inst.forEach(function (code) {
+          var safe = code.replace(/[^a-zA-Z0-9_\-]/g, '');
+          document.write('<scr' + 'ipt src="addons/' + safe + '/addon.js"><\/scr' + 'ipt>');
+          if (states[code] !== false) {
+            document.write('<link rel="stylesheet" href="addons/' + safe + '/' + safe + '.css">');
+            document.write('<scr' + 'ipt src="addons/' + safe + '/' + safe + '.js"><\/scr' + 'ipt>');
+          }
+        });
+      } catch (_e) {}
+
+      // Localization
+      var lcode = (localStorage.getItem('sbLocale') || 'en-US').replace(/[^a-zA-Z0-9_\-]/g, '');
+      document.write('<scr' + 'ipt src="localizations/index.js"><\/scr' + 'ipt>');
+      document.write('<scr' + 'ipt src="localizations/' + lcode + '.js"><\/scr' + 'ipt>');
+    })();
+  </script>
+</head>
+<body>
+
+  <!-- ── Top utility bar ── -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-menu" id="quickPlayMenu">
+        <button class="topbar-btn" id="quickPlayBtn" data-i18n="nav_quick_play">Quick Play</button>
+        <div class="quick-play-panel" id="quickPlayPanel"></div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="topbar-btn" id="mediaBtn" data-i18n="nav_media">Media</button>
+      <div class="settings-menu" id="settingsMenu">
+        <button class="topbar-btn" id="settingsBtn" aria-haspopup="true" aria-expanded="false">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="flex-shrink:0">
+            <path d="M8 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>
+            <path d="M9.94 1.22a1 1 0 0 0-1.88 0l-.23.7a.75.75 0 0 1-.94.49l-.7-.24a1 1 0 0 0-1.15 1.5l.46.56a.75.75 0 0 1 0 .95l-.46.56a1 1 0 0 0 1.15 1.5l.7-.24a.75.75 0 0 1 .94.49l.23.7a1 1 0 0 0 1.88 0l.23-.7a.75.75 0 0 1 .94-.49l.7.24a1 1 0 0 0 1.15-1.5l-.46-.56a.75.75 0 0 1 0-.95l.46-.56a1 1 0 0 0-1.15-1.5l-.7.24a.75.75 0 0 1-.94-.49l-.23-.7z"/>
+          </svg>
+          <span data-i18n="nav_settings">Settings</span>
+        </button>
+        <ul class="topbar-dropdown" id="settingsDropdown" role="menu">
+          <li role="menuitem" id="menuDecks" data-i18n="menu_decks">Decks</li>
+          <li role="menuitem" id="menuSetIp" data-i18n="menu_set_ip">Set Companion IP</li>
+          <li role="menuitem" id="menuWebrtcOut" data-i18n="menu_webrtc_out">WebRTC Output</li>
+          <li role="menuitem" id="menuPrefs" data-i18n="menu_prefs">Preferences</li>
+          <li role="menuitem" id="menuAddons" data-i18n="menu_addons">Add-ons</li>
+          <li role="menuitem" id="menuLanguage" data-i18n="menu_language">Language</li>
+          <li role="menuitem" id="menuWhatsNew" data-i18n="menu_whats_new">What's New</li>
+          <li class="dropdown-separator"></li>
+          <li role="menuitem" id="menuExport" data-i18n="menu_export">Export Config</li>
+          <li role="menuitem" id="menuImport" data-i18n="menu_import">Import Config</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Main transport toolbar ── -->
+  <div class="toolbar">
+    <img src="logo.png" class="toolbar-logo" alt="Soundboard Zero">
+    <div class="toolbar-center">
+      <div class="now-playing" id="nowPlaying">
+        <span class="np-track" id="npTrack">—</span>
+        <span class="np-time" id="npTime">—</span>
+      </div>
+    </div>
+    <div class="toolbar-right">
+      <button class="tb-btn tb-stop"    id="btnTbStop"    data-i18n="btn_stop">STOP</button>
+      <button class="tb-btn tb-fadeout" id="btnTbFadeOut" data-i18n="btn_fade_out">FADE OUT</button>
+      <button class="tb-btn tb-pause"   id="btnTbPause">⏸</button>
+    </div>
+  </div>
+
+  <!-- ── Queue bar ── -->
+  <div class="queue-bar" id="queueBar"></div>
+
+  <!-- ── Deck selector bar ── -->
+  <div class="deck-bar">
+    <select class="deck-select" id="deckSelect"></select>
+    <button class="deck-side-btn" id="deckSideBtn"></button>
+    <button class="lock-btn" id="lockBtn" title="Unlock to drag buttons"></button>
+  </div>
+
+  <!-- ── Board ── -->
+  <div class="board-area">
+    <div class="board" id="board"></div>
+  </div>
+
+  <!-- ── Decks modal ── -->
+  <div class="modal-backdrop" id="decksBackdrop">
+    <div class="modal modal-medium">
+      <h2 class="modal-title" data-i18n="decks_title">Decks</h2>
+      <div class="decks-list" id="decksList"></div>
+      <div class="decks-add-row">
+        <button class="decks-add-btn" id="decksAddCategory" type="button" data-i18n="decks_add_category">+ Add Category</button>
+        <button class="decks-add-btn" id="decksAddDeck" type="button" data-i18n="decks_add_deck">+ Add Deck</button>
+      </div>
+      <div class="modal-actions">
+        <button id="btnDecksSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnDecksCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Companion IP modal ── -->
+  <div class="modal-backdrop" id="ipBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="ip_title">Companion IP</h2>
+      <div class="form-group">
+        <label for="inputIp" data-i18n="ip_label">IP Address</label>
+        <input type="text" id="inputIp" data-i18n-placeholder="ip_placeholder" placeholder="e.g. 192.168.1.100" autocomplete="off" spellcheck="false">
+        <span class="field-hint" data-i18n-html="ip_hint">Make sure <strong>HTTP API</strong> is enabled in Companion&nbsp;→&nbsp;Settings&nbsp;→&nbsp;Protocols.</span>
+      </div>
+      <div class="modal-actions">
+        <button id="btnIpSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnIpCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Cell context menu ── -->
+  <div class="cell-context-menu" id="cellContextMenu">
+    <div class="ccm-item" id="ccmEdit" data-i18n="ctx_edit">Edit</div>
+    <div class="ccm-item" id="ccmAddToQueue" data-i18n="ctx_add_to_queue">Add to Queue</div>
+    <div class="ccm-item ccm-item-danger" id="ccmClear" data-i18n="ctx_clear">Clear</div>
+    <div class="ccm-item" id="ccmAddFile" data-i18n="ctx_add_file">Add file</div>
+  </div>
+
+  <!-- ── Button properties modal ── -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modal">
+      <h2 class="modal-title" id="modalTitle" data-i18n="modal_btn_props">Button Properties</h2>
+      <div class="form-group" id="fgName">
+        <label for="inputName" data-i18n="field_name">Name</label>
+        <input type="text" id="inputName" data-i18n-placeholder="field_name_placeholder" placeholder="Button name" autocomplete="off">
+      </div>
+      <div class="form-group" id="fgCompanion">
+        <label for="inputCompanion" data-i18n="field_companion">Companion</label>
+        <input type="text" id="inputCompanion" data-i18n-placeholder="field_companion_placeholder" placeholder="e.g. 40/2/5" autocomplete="off">
+        <span class="field-hint" data-i18n="field_companion_hint">Format: #/#/#</span>
+      </div>
+      <div class="form-group" id="fgFile">
+        <label for="inputMedia" data-i18n="field_audio">Audio</label>
+        <select id="inputMedia">
+          <option value="" data-i18n="field_none">— None —</option>
+        </select>
+      </div>
+      <div class="form-group" id="fgOverlay">
+        <label class="checkbox-label">
+          <input type="checkbox" id="inputOverlay">
+          <span data-i18n="field_overlay">Play over current audio</span>
+        </label>
+        <span class="field-hint" data-i18n="field_overlay_hint">Layers on top without stopping what's already playing.</span>
+      </div>
+      <div class="modal-actions">
+        <button id="btnSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnClear" class="btn-danger" data-i18n="btn_clear">Clear</button>
+        <button id="btnCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Media library modal ── -->
+  <div class="modal-backdrop" id="mediaBackdrop">
+    <div class="modal modal-wide" id="mediaModal">
+      <h2 class="modal-title" data-i18n="media_title">Media Library</h2>
+      <div class="media-header">
+        <span data-i18n="media_col_name">Name</span>
+        <span data-i18n="media_col_file">File</span>
+        <span></span>
+      </div>
+      <div class="media-list" id="mediaList"></div>
+      <label class="media-add-btn">
+        <span data-i18n="media_add">+ Add Audio</span>
+        <input type="file" id="mediaFileInput" accept="audio/*" multiple hidden>
+      </label>
+      <div class="modal-actions">
+        <button id="btnMediaClose" class="btn-primary" data-i18n="btn_done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Preferences modal ── -->
+  <div class="modal-backdrop" id="prefsBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="prefs_title">Preferences</h2>
+      <div class="prefs-section">
+        <h3 class="prefs-section-title" data-i18n="prefs_section_display">Display</h3>
+        <label class="checkbox-label">
+          <input type="checkbox" id="themeToggle">
+          <span data-i18n="prefs_light_mode">Light Mode</span>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button id="btnPrefsSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnPrefsCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Add-ons modal ── -->
+  <div class="modal-backdrop" id="addonsBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="addons_title">Add-ons</h2>
+      <div class="addon-add-row">
+        <input type="text" id="addonCodeInput" data-i18n-placeholder="addons_code_placeholder" placeholder="Addon code" autocomplete="off" spellcheck="false">
+        <button id="btnAddonAdd" class="btn-secondary" data-i18n="addons_btn_add">Add</button>
+      </div>
+      <div id="addonsInstalledList" class="addons-installed-list"></div>
+      <div class="modal-actions">
+        <button id="btnAddonsSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnAddonsCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Language modal ── -->
+  <div class="modal-backdrop" id="languageBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="language_title">Language</h2>
+      <div class="form-group">
+        <label for="languageSelect" data-i18n="language_current">Select Language</label>
+        <select id="languageSelect"></select>
+      </div>
+      <div class="modal-actions">
+        <button id="btnLanguageSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnLanguageCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── WebRTC Output modal ── -->
+  <div class="modal-backdrop" id="webrtcOutBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="wo_title">WebRTC Output</h2>
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="woEnable">
+          <span data-i18n="wo_enable">Enable audio streaming</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label for="woSession" data-i18n="wo_session">Session ID</label>
+        <input type="text" id="woSession" data-i18n-placeholder="wo_session_placeholder" placeholder="e.g. my-show-1" autocomplete="off" spellcheck="false">
+        <span class="field-hint" id="woHint"></span>
+      </div>
+      <div class="wo-status" id="woStatus"></div>
+      <div class="modal-actions">
+        <button id="btnWoSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnWoCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── What's New modal ── -->
+  <div class="modal-backdrop" id="whatsNewBackdrop">
+    <div class="modal modal-medium">
+      <h2 class="modal-title" data-i18n="whats_new_title">What's New</h2>
+      <div class="wn-current" id="whatsNewCurrent"></div>
+      <div class="whats-new-body" id="whatsNewBody"></div>
+      <div class="modal-actions">
+        <button id="btnWhatsNewClose" class="btn-primary" data-i18n="btn_done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="importFileInput" accept=".zip" hidden>
+
+  <script src="jszip.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="tour.js"></script>
+</body>
+</html>

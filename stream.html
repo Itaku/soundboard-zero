@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Soundboard Zero — Stream</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #121212; color: #e0e0e0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; }
+  .status { font-size: 0.95rem; color: #888; }
+  .status.live { color: #3bbf63; }
+  canvas { width: 220px; height: 36px; }
+  #tap { display: none; font-size: 1rem; padding: 10px 22px; border-radius: 8px;
+    border: 1px solid #3a6ea8; background: #3a6ea8; color: #fff; cursor: pointer; }
+  .sess { font-size: 0.75rem; color: #555; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="status" id="status">Connecting…</div>
+  <canvas id="meter" width="220" height="36"></canvas>
+  <button id="tap">Tap to listen</button>
+  <div class="sess" id="sess"></div>
+</div>
+<audio id="out" autoplay></audio>
+<script>
+// NOTE: this standalone listener page is intentionally English-only — it is a
+// status surface (often inside an OBS browser source), not part of the
+// localized app UI.
+(function () {
+  var statusEl = document.getElementById('status');
+  var sessEl   = document.getElementById('sess');
+  var tapBtn   = document.getElementById('tap');
+  // Keep a live reference to the audio element — a GC'd element goes silent.
+  var audioEl  = document.getElementById('out');
+
+  // Parse the session the same way the player and Worker sanitize it (strip
+  // invalid characters), so all three always agree on the room name.
+  var m = location.pathname.match(/^\/stream\/([^\/?#]*)/);
+  var session = (m && m[1]) || new URLSearchParams(location.search).get('session') || '';
+  try { session = decodeURIComponent(session); } catch (e) { /* keep raw */ }
+  session = session.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  if (!session) {
+    statusEl.textContent = 'No session ID — open /stream/<session id>.';
+    return;
+  }
+  sessEl.textContent = 'session: ' + session;
+
+  var ws = null, pc = null, playerId = null, backoff = 500, pingTimer = null;
+  var meterCtx = null, analyser = null, pendingIce = [];
+  var meterData = new Uint8Array(128); // fftSize 256 -> 128 bins, invariant
+
+  // Debug/verification handle (used by automated checks; harmless otherwise).
+  window._sb = {
+    get pc() { return pc; },
+    get level() { return lastLevel; },
+    get meterState() { return meterCtx && meterCtx.state; },
+    audioEl: audioEl,
+  };
+  var lastLevel = 0;
+
+  function setStatus(text, live) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('live', !!live);
+  }
+
+  // Opus defaults to mono at voice bitrate; force full-band stereo. Parse the
+  // parameter list properly — substring checks confuse 'sprop-stereo=1' with
+  // 'stereo=1' and skip lines that still need fixing.
+  function stereo(sdp) {
+    return sdp.replace(/a=fmtp:(\d+) ([^\r\n]*)/g, function (mm, pt, params) {
+      if (params.indexOf('useinbandfec') === -1) return mm; // only Opus lines
+      var kv = {};
+      params.split(';').forEach(function (p) {
+        var i = p.indexOf('=');
+        var k = (i < 0 ? p : p.slice(0, i)).trim();
+        if (k) kv[k] = i < 0 ? '' : p.slice(i + 1).trim();
+      });
+      kv['stereo'] = '1';
+      kv['sprop-stereo'] = '1';
+      kv['maxaveragebitrate'] = '256000';
+      return 'a=fmtp:' + pt + ' ' + Object.keys(kv).map(function (k) {
+        return kv[k] === '' ? k : k + '=' + kv[k];
+      }).join(';');
+    });
+  }
+
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host + '/api/rt/ws?session=' + encodeURIComponent(session) + '&role=listener');
+    ws.onopen = function () {
+      backoff = 500;
+      // Keepalive: the edge idles out silent WebSockets (~100 s); the relay
+      // auto-answers 'ping' without waking the Durable Object.
+      clearInterval(pingTimer);
+      pingTimer = setInterval(function () {
+        if (ws.readyState === 1) ws.send('ping');
+      }, 30000);
+      if (!pc || pc.connectionState !== 'connected') setStatus('Waiting for the player…');
+    };
+    ws.onmessage = function (e) {
+      var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
+      if (msg.t === 'offer') {
+        handleOffer(msg);
+      } else if (msg.t === 'ice' && pc && msg.from === playerId) {
+        if (pc.remoteDescription) pc.addIceCandidate(msg.d).catch(function () {});
+        else pendingIce.push(msg.d);
+      } else if (msg.t === 'leave' && msg.role === 'player') {
+        // Signaling presence only — P2P audio may still be flowing.
+        if (!pc || pc.connectionState !== 'connected') setStatus('Waiting for the player…');
+      }
+    };
+    ws.onclose = function (e) {
+      clearInterval(pingTimer);
+      if (e && e.code === 4001) {
+        // Session at capacity — retry slowly instead of hammering the relay.
+        setStatus('Session is full — retrying…');
+        setTimeout(connect, 30000);
+        return;
+      }
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 8000);
+      if (!pc || pc.connectionState !== 'connected') setStatus('Reconnecting to relay…');
+    };
+    ws.onerror = function () { try { ws.close(); } catch (err) {} };
+  }
+
+  function handleOffer(msg) {
+    playerId = msg.from;
+    if (pc) { try { pc.close(); } catch (err) {} }
+    pendingIce = [];
+    // Capture this negotiation's connection: a second offer arriving mid-chain
+    // replaces `pc`, and every continuation below must go inert, not corrupt it.
+    var myPc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
+    pc = myPc;
+    myPc.ontrack = function (ev) {
+      if (pc !== myPc) return;
+      audioEl.srcObject = ev.streams[0];
+      var p = audioEl.play();
+      if (p && p.catch) p.catch(function () {
+        // Normal browsers need a gesture; OBS browser sources never hit this.
+        tapBtn.style.display = 'inline-block';
+        setStatus('Audio is ready — tap to listen.');
+      });
+      startMeter(ev.streams[0]);
+    };
+    myPc.onicecandidate = function (ev) {
+      if (pc === myPc && ev.candidate) send({ t: 'ice', to: playerId, d: ev.candidate });
+    };
+    myPc.onconnectionstatechange = function () {
+      if (pc !== myPc) return;
+      if (myPc.connectionState === 'connected') setStatus('Receiving audio', true);
+      else if (myPc.connectionState === 'failed') {
+        // Rejoin under a fresh id so the player sends a new offer.
+        setStatus('Connection failed — reconnecting…');
+        try { ws.close(); } catch (err) {}
+      } else if (myPc.connectionState === 'disconnected') setStatus('Audio interrupted — waiting…');
+    };
+    myPc.setRemoteDescription(msg.d).then(function () {
+      if (pc !== myPc) return;
+      pendingIce.splice(0).forEach(function (c) { myPc.addIceCandidate(c).catch(function () {}); });
+      return myPc.createAnswer();
+    }).then(function (answer) {
+      if (pc !== myPc || !answer) return;
+      return myPc.setLocalDescription({ type: 'answer', sdp: stereo(answer.sdp) });
+    }).then(function () {
+      if (pc !== myPc) return;
+      send({ t: 'answer', to: playerId, d: myPc.localDescription });
+    }).catch(function () {
+      if (pc !== myPc) return;
+      setStatus('Negotiation failed — reload to retry.');
+    });
+  }
+
+  // Start (or retry) playback. In OBS browser sources autoplay is always
+  // allowed, so this succeeds on the first ontrack and the tap prompt never
+  // appears. Regular browsers may block until a gesture — so ANY click or
+  // key anywhere on the page counts, and we retry when the tab is shown.
+  function tryPlay() {
+    var p = audioEl.play();
+    if (p && p.then) {
+      p.then(function () { tapBtn.style.display = 'none'; }).catch(function () {});
+    }
+    if (meterCtx && meterCtx.state === 'suspended') meterCtx.resume();
+  }
+  tapBtn.addEventListener('click', tryPlay);
+  document.addEventListener('pointerdown', tryPlay);
+  document.addEventListener('keydown', tryPlay);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) tryPlay();
+  });
+
+  function startMeter(stream) {
+    try {
+      if (!meterCtx) meterCtx = new AudioContext();
+      if (meterCtx.state === 'suspended') meterCtx.resume();
+      var src = meterCtx.createMediaStreamSource(stream);
+      analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+    } catch (err) {}
+  }
+
+  var canvas = document.getElementById('meter');
+  var c2d = canvas.getContext('2d');
+  (function draw() {
+    requestAnimationFrame(draw);
+    if (!analyser) return;
+    analyser.getByteFrequencyData(meterData);
+    var sum = 0;
+    for (var i = 0; i < meterData.length; i++) sum += meterData[i];
+    lastLevel = sum / meterData.length / 255;
+    c2d.clearRect(0, 0, canvas.width, canvas.height);
+    c2d.fillStyle = lastLevel > 0.02 ? '#3bbf63' : '#333';
+    c2d.fillRect(0, 14, Math.max(4, canvas.width * lastLevel), 8);
+  })();
+
+  connect();
+})();
+</script>
+</body>
+</html>
