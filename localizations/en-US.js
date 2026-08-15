@@ -89,6 +89,7 @@ window.SB_LOCALE = {
     prefs_title:              'Preferences',
     prefs_section_display:    'Display',
     prefs_light_mode:         'Light Mode',
+    prefs_played_red:         'Turn played songs red',
 
     // Media library modal
     media_title:              'Media Library',

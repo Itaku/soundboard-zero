@@ -629,6 +629,19 @@ body {
 .cell.playing.session-played::after { color: #7de0a0; }
 .board.tight .cell.session-played::after { font-size: 0.5rem; top: 1px; right: 2px; }
 
+/* Preference (Preferences → Display, body.played-red): pads already played
+   this session turn red, not just the corner check. Live playing/fading
+   colors must still win, hence the :not() guards. */
+body.played-red .cell.session-played:not(.playing):not(.fading) {
+  background: linear-gradient(to bottom, #402020 0%, #2e1616 100%);
+  border-color: #8a4040;
+}
+body.played-red .cell.session-played:not(.playing):not(.fading):hover {
+  background: linear-gradient(to bottom, #4a2626 0%, #361c1c 100%);
+  border-color: #9c4a4a;
+}
+body.played-red .cell.session-played:not(.playing):not(.fading)::after { color: #e89090; }
+
 .cell.playing .cell-name  { color: #7de0a0; }
 .cell.playing .cell-companion { color: #4caf6e; }
 .cell.playing .cell-time  { color: #4caf6e; }
@@ -1359,6 +1372,19 @@ body.light-mode {
 
 .light-mode .cell.session-played::after         { color: #2f9457; }
 .light-mode .cell.playing.session-played::after { color: #1b5e30; }
+
+/* Descendant (.light-mode …), not compound: at boot only <html> carries
+   .light-mode (the head script runs before <body> exists), while .played-red
+   sits on <body>. */
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading) {
+  background: linear-gradient(to bottom, #fbe4e4 0%, #f0c4c4 100%);
+  border-color: #c66;
+}
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading):hover {
+  background: linear-gradient(to bottom, #fdeaea 0%, #f4cece 100%);
+  border-color: #b95c5c;
+}
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading)::after { color: #a83232; }
 
 .light-mode .session-btn.session-on {
   background: #fdeaea;
