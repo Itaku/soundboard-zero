@@ -1373,15 +1373,18 @@ body.light-mode {
 .light-mode .cell.session-played::after         { color: #2f9457; }
 .light-mode .cell.playing.session-played::after { color: #1b5e30; }
 
-.light-mode.played-red .cell.session-played:not(.playing):not(.fading) {
+/* Descendant (.light-mode …), not compound: at boot only <html> carries
+   .light-mode (the head script runs before <body> exists), while .played-red
+   sits on <body>. */
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading) {
   background: linear-gradient(to bottom, #fbe4e4 0%, #f0c4c4 100%);
   border-color: #c66;
 }
-.light-mode.played-red .cell.session-played:not(.playing):not(.fading):hover {
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading):hover {
   background: linear-gradient(to bottom, #fdeaea 0%, #f4cece 100%);
   border-color: #b95c5c;
 }
-.light-mode.played-red .cell.session-played:not(.playing):not(.fading)::after { color: #a83232; }
+.light-mode .played-red .cell.session-played:not(.playing):not(.fading)::after { color: #a83232; }
 
 .light-mode .session-btn.session-on {
   background: #fdeaea;

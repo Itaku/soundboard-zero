@@ -2071,10 +2071,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.9.3';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.9.3',
+    date: '2026-08-15',
+    fixed: [
+      '“Turn played songs red” now shows the right light-red shade in Light Mode — reloading in Light Mode used to paint played pads nearly black.',
+    ],
+  },
   {
     version: '1.9.2',
     date: '2026-08-15',
