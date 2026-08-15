@@ -1826,8 +1826,17 @@ try {
 
 // ── Preferences ────────────────────────────────────────────────────────────
 const prefsBackdrop = document.getElementById('prefsBackdrop');
+function loadPrefs() {
+  try { return JSON.parse(localStorage.getItem('sbPrefs') || '{}') || {}; } catch (_e) { return {}; }
+}
+const playedRedToggle = document.getElementById('playedRedToggle');
+function applyPlayedRed() {
+  document.body.classList.toggle('played-red', !!loadPrefs().playedRed);
+}
+applyPlayedRed();
 function openPrefsModal() {
   themeToggleInput.checked = localStorage.getItem('sbTheme') === 'light';
+  playedRedToggle.checked  = !!loadPrefs().playedRed;
   SB_API._prefsSections.forEach((s, idx) => {
     const el = document.querySelector(`[data-prefs-idx="${idx}"]`);
     if (el && s.onOpen) s.onOpen(el);
@@ -1836,6 +1845,10 @@ function openPrefsModal() {
 }
 function closePrefsModal() { prefsBackdrop.classList.remove('open'); }
 document.getElementById('btnPrefsSave').addEventListener('click', () => {
+  const prefs = loadPrefs();                 // read-modify-write: keep add-on keys
+  prefs.playedRed = playedRedToggle.checked;
+  localStorage.setItem('sbPrefs', JSON.stringify(prefs));
+  applyPlayedRed();
   SB_API._prefsSections.forEach((s, idx) => {
     const el = document.querySelector(`[data-prefs-idx="${idx}"]`);
     if (el && s.onSave) s.onSave(el);
@@ -2058,10 +2071,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.9.2',
+    date: '2026-08-15',
+    added: [
+      'New preference: turn played songs red. Enable it in Preferences → Display and every pad already played this session turns red — much easier to spot from across a booth than the corner check mark alone.',
+    ],
+  },
   {
     version: '1.9.1',
     date: '2026-08-13',
@@ -2398,6 +2418,7 @@ async function finishPendingImport() {
     const config = JSON.parse(await cfgFile.async('text'));
     await applyImport(config, zip);
     deckConfig = loadDecks();                            // applyImport rewrote sbDecks
+    applyPlayedRed();                                    // …and sbPrefs
   } catch (_) { /* best effort — never block boot */ }
 }
 
