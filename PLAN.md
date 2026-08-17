@@ -119,9 +119,12 @@ covers base features only.
   scrollable column; a tap fires it on the board through the same code path a
   local click uses, Companion press included, switching the board's deck when
   needed. A drop-down tab carries now-playing, time left, STOP / FADE OUT /
-  pause, the speaker fader and the queue with its total running time. The
-  settings modal shows a QR code of that link (generated locally by `qr.js`)
-  so a phone can scan it instead of typing the session ID. Both features share one relay
+  pause, the speaker fader, session start/end and the queue with its total
+  running time. The queue box is a fixed height and collapsible so a deep queue
+  never pushes pads off screen; queue depth and session state also show as chips
+  in the always-visible bar. The settings modal shows a QR code of that link
+  (generated locally by `qr.js`) so a phone can scan it instead of typing the
+  session ID. Both features share one relay
   socket; no audio ever reaches the phone. Anyone with the session ID can press
   buttons — there is no pairing step.
   A clean visitor's Sources/Network/config reveal nothing about any add-on; the

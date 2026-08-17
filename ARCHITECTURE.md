@@ -282,7 +282,8 @@ Two rules keep the board and the remote from drifting apart:
 
 - **A remote press goes through `activateCell(index)`** — the same function the
   local click handler calls, so Companion triggers, `cell:play` / `cell:click`
-  and session marking are identical by construction. Pressing a pad on a deck
+  and session marking are identical by construction. Session start/end likewise
+  goes through `setSessionActive()`, shared with the topbar button. Pressing a pad on a deck
   the board is not showing **switches the board to that deck first**; the board
   follows the remote.
 - **Queue entries are indices into the current deck** (a deck switch clears the

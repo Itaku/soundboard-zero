@@ -1642,14 +1642,17 @@ function updateSessionBtn() {
   sessionBtn.title       = t(sessionActive ? 'session_end_title' : 'session_start_title');
   sessionBtn.classList.toggle('session-on', sessionActive);
 }
-sessionBtn.addEventListener('click', () => {
-  sessionActive = !sessionActive;
+// Single entry point for the topbar button and for a phone remote, so the two
+// can't drift apart.
+function setSessionActive(on) {
+  sessionActive = !!on;
   sessionPlayed.clear();                // start fresh; end = unmark everything
   saveSession();
   document.querySelectorAll('#board .cell.session-played').forEach(c => c.classList.remove('session-played'));
   updateSessionBtn();
   rcPushState();
-});
+}
+sessionBtn.addEventListener('click', () => setSessionActive(!sessionActive));
 updateSessionBtn();
 
 // Every play path — audio, overlay, companion-only, queue — emits 'cell:play'.
@@ -2093,6 +2096,7 @@ async function rcHandle(from, d) {
     case 'queue':   rcQueue(d.deck, d.index); break;
     case 'unqueue': if (d.at >= 0 && d.at < queue.length) { queue.splice(d.at, 1); updateQueueDisplay(); rcPushState(); } break;
     case 'vol':     setOutputVolume(d.v); break;
+    case 'session': setSessionActive(d.on); break;
     case 'qstart':  if (!isAnythingPlaying()) advanceQueue(); break;
     case 'stop':    stopImmediate(); break;
     case 'fade':    fadeOutActive(); break;
@@ -2435,10 +2439,21 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.12.1';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.12.1',
+    date: '2026-08-17',
+    fixed: [
+      'Phone remote: the “+” button now confirms a queue add — it flashes to a check mark, buzzes, and a queue count appears in the top bar. It previously gave no feedback at all.',
+      'Phone remote: a long queue no longer squeezes the pad buttons off screen. The list is more compact, capped at about four rows before it scrolls, and the whole queue can be collapsed by tapping its header.',
+    ],
+    added: [
+      'Phone remote: session state is now visible and controllable — a lamp in the top bar while a session is running, plus Start/End Session in the drop-down panel.',
+    ],
+  },
   {
     version: '1.12.0',
     date: '2026-08-17',
