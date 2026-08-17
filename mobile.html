@@ -66,6 +66,7 @@
   .np-q {
     flex: 0 0 auto; font-size: 0.68rem; font-weight: 700; padding: 2px 7px;
     border-radius: 999px; background: #33455c; color: #cfe2f7; letter-spacing: 0.03em;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
   }
   .np-q[hidden] { display: none; }
   .np-q.bump { background: var(--accent); color: #fff; }
@@ -599,15 +600,9 @@
       el('bSession').classList.toggle('on', on);
       el('npSess').hidden = !on;
 
-      var q = (state && state.queue) || [];
-      var qtotal = (state && state.qtotal) || 0;
-      // "Time left" for the whole show: what is playing now plus everything queued.
-      var all = qtotal + (p ? Math.max(0, rem) : 0);
-      el('qHead').textContent = q.length
-        ? 'Queue · ' + q.length + ' · ' + clock(all) + ' left'
-        : 'Queue · empty';
-      showQueueCount(q.length);
+      renderQueueSummary();
 
+      var q = (state && state.queue) || [];
       var list = el('qList');
       list.innerHTML = '';
       if (!q.length) {
@@ -694,19 +689,28 @@
       flash(el('bSession'));
     });
 
-    // Queue depth in the always-visible bar: confirms a "+" landed even with
-    // the panel shut, and keeps the collapsed list honest.
+    // Queue depth AND run time in the always-visible bar, so the number is
+    // there with the panel shut. Same figure the panel header shows: what is
+    // playing now plus everything queued behind it.
     var lastQCount = -1;
-    function showQueueCount(n) {
+    function renderQueueSummary() {
+      var q = (state && state.queue) || [];
+      var playing = state && state.playing;
+      var rem = liveRemaining();
+      var left = ((state && state.qtotal) || 0) + (playing ? Math.max(0, rem) : 0);
+      el('qHead').textContent = q.length
+        ? 'Queue · ' + q.length + ' · ' + clock(left) + ' left'
+        : 'Queue · empty';
+
       var chip = el('npQ');
-      chip.hidden = !n;
-      chip.textContent = 'Q ' + n;
-      if (n > lastQCount && lastQCount >= 0) {
+      chip.hidden = !q.length;
+      if (q.length) chip.textContent = 'Q ' + q.length + ' · ' + clock(left);
+      if (q.length > lastQCount && lastQCount >= 0) {
         chip.classList.add('bump');
         clearTimeout(chip._t);
         chip._t = setTimeout(function () { chip.classList.remove('bump'); }, 600);
       }
-      lastQCount = n;
+      lastQCount = q.length;
     }
 
     function applyQueueOpen() {
@@ -726,10 +730,7 @@
       var rem = liveRemaining();
       npTime.textContent = '-' + clock(rem);
       el('pTime').textContent = '-' + clock(rem);
-      var q = (state.queue || []), qtotal = state.qtotal || 0;
-      el('qHead').textContent = q.length
-        ? 'Queue · ' + q.length + ' · ' + clock(qtotal + Math.max(0, rem)) + ' left'
-        : 'Queue · empty';
+      renderQueueSummary();
     }, 250);
 
     // A backgrounded phone drops its socket; reconnect the moment it is back.

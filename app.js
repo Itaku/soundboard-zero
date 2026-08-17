@@ -2439,10 +2439,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.12.2';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.12.2',
+    date: '2026-08-17',
+    added: [
+      'Phone remote: the queue chip in the top bar now shows the running time as well as the count — how long until the queue is finished, counting down live, without opening the drop-down.',
+    ],
+  },
   {
     version: '1.12.1',
     date: '2026-08-17',
