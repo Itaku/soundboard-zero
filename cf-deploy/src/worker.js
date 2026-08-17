@@ -1,6 +1,6 @@
 // Gating + signaling Worker for the soundboard's static-asset deployment.
 //
-// Everything except /addons/*, /api/rt/* and /stream/* is served straight from
+// Everything except /addons/*, /api/rt/*, /stream/* and /mobile/* is served straight from
 // the edge (the Worker is never invoked for those paths — see
 // `run_worker_first` in wrangler.jsonc).
 //
@@ -55,7 +55,7 @@ export default {
       return res;
     }
 
-    // ── WebRTC Output: signaling relay + listener page ──────────────────────
+    // ── Relay: signaling + control, plus the listener / remote pages ────────
     if (url.pathname === "/api/rt/ws") {
       const session = (url.searchParams.get("session") || "")
         .replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
@@ -71,17 +71,19 @@ export default {
     if (url.pathname === "/api/rt/health") {
       return new Response(null, { status: 204 });
     }
-    if (url.pathname.startsWith("/stream/")) {
-      // /stream/<session id> all serve the same static listener page; the page
-      // reads the session id from its own URL. Request the canonical
-      // extension-less path (html_handling would 307 an explicit .html), and
-      // defensively follow one asset-router redirect rather than leaking it.
-      let page = await env.ASSETS.fetch(new URL("/stream", url.origin));
-      if (page.status >= 300 && page.status < 400) {
-        const loc = page.headers.get("Location");
-        if (loc) page = await env.ASSETS.fetch(new URL(loc, url.origin));
+    // /stream/<session id> and /mobile/<session id> each serve the same static
+    // page for every session; the page reads the session id from its own URL.
+    // Request the canonical extension-less path (html_handling would 307 an
+    // explicit .html), and defensively follow one asset-router redirect rather
+    // than leaking it.
+    const page = ["/stream", "/mobile"].find(p => url.pathname.startsWith(p + "/"));
+    if (page) {
+      let res = await env.ASSETS.fetch(new URL(page, url.origin));
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("Location");
+        if (loc) res = await env.ASSETS.fetch(new URL(loc, url.origin));
       }
-      return page;
+      return res;
     }
 
     // Should not normally be reached (run_worker_first covers every routed

@@ -59,6 +59,7 @@
           <li role="menuitem" id="menuDecks" data-i18n="menu_decks">Decks</li>
           <li role="menuitem" id="menuSetIp" data-i18n="menu_set_ip">Set Companion IP</li>
           <li role="menuitem" id="menuWebrtcOut" data-i18n="menu_webrtc_out">WebRTC Output</li>
+          <li role="menuitem" id="menuRemote" data-i18n="menu_remote">Remote Control</li>
           <li role="menuitem" id="menuPrefs" data-i18n="menu_prefs">Preferences</li>
           <li role="menuitem" id="menuAddons" data-i18n="menu_addons">Add-ons</li>
           <li role="menuitem" id="menuLanguage" data-i18n="menu_language">Language</li>
@@ -80,6 +81,12 @@
         <span class="np-track" id="npTrack">—</span>
         <span class="np-time" id="npTime">—</span>
       </div>
+    </div>
+    <div class="volume-strip" id="volumeStrip">
+      <span class="volume-value" id="volumeValue">100%</span>
+      <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" step="1" value="100"
+             data-i18n-title="volume_title" title="Speaker volume — does not affect WebRTC Output">
+      <span class="volume-label" data-i18n="volume_label">VOL</span>
     </div>
     <div class="toolbar-right">
       <button class="tb-btn tb-stop"    id="btnTbStop"    data-i18n="btn_stop">STOP</button>
@@ -269,6 +276,30 @@
       <div class="modal-actions">
         <button id="btnWoSave" class="btn-primary" data-i18n="btn_save">Save</button>
         <button id="btnWoCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Remote Control modal ── -->
+  <div class="modal-backdrop" id="remoteBackdrop">
+    <div class="modal">
+      <h2 class="modal-title" data-i18n="rc_title">Remote Control</h2>
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="rcEnable">
+          <span data-i18n="rc_enable">Enable remote control</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label for="rcSession" data-i18n="wo_session">Session ID</label>
+        <input type="text" id="rcSession" data-i18n-placeholder="wo_session_placeholder" placeholder="e.g. my-show-1" autocomplete="off" spellcheck="false">
+        <span class="field-hint" id="rcHint"></span>
+      </div>
+      <p class="modal-note" data-i18n="rc_warning">Anyone who knows this session ID can press your buttons — pick a long, hard-to-guess one.</p>
+      <div class="wo-status" id="rcStatus"></div>
+      <div class="modal-actions">
+        <button id="btnRcSave" class="btn-primary" data-i18n="btn_save">Save</button>
+        <button id="btnRcCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>
       </div>
     </div>
   </div>

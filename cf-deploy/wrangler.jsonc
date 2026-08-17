@@ -1,7 +1,8 @@
 {
   // Cloudflare Workers (Static Assets) deployment for the soundboard.
   // The app is plain static files; the Worker gates /addons/* and runs the
-  // WebRTC Output signaling relay (/api/rt/* + /stream/*).
+  // relay for WebRTC Output and Remote Control (/api/rt/* + /stream/* +
+  // /mobile/*).
   "name": "soundboard-zero",
   "main": "./src/worker.js",
   "compatibility_date": "2026-06-22",
@@ -10,7 +11,7 @@
     "binding": "ASSETS",
     // Run the Worker before serving assets ONLY for these paths. Every other
     // path is served directly from the edge.
-    "run_worker_first": ["/addons/*", "/api/rt/*", "/stream/*"]
+    "run_worker_first": ["/addons/*", "/api/rt/*", "/stream/*", "/mobile/*"]
   },
   "durable_objects": {
     "bindings": [

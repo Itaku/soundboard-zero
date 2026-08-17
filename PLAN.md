@@ -19,6 +19,7 @@ Soundboard x Companion/
   tour.js             self-contained first-run guided tour
   config.js           optional static per-deck Companion triggers (empty by default)
   stream.html         standalone WebRTC Output listener page (/stream/<session id>)
+  mobile.html         standalone phone remote page (/mobile, /mobile/<session id>)
   sw.js               service worker: offline shell cache (HTTPS deployments only)
   jszip.min.js        vendored, for ZIP export/import
   logo.png            toolbar logo
@@ -97,7 +98,8 @@ covers base features only.
 
 ## Key architecture decisions & invariants
 - **Base purity:** the base (`index.html`, `style.css`, `app.js`, `tour.js`,
-  `config.js`, `stream.html`, `en-US.js`) contains **zero** add-on references —
+  `config.js`, `stream.html`, `mobile.html`, `en-US.js`) contains **zero** add-on
+  references —
   verified by grep.
 - **Per-deck grid size:** deck entries in `localStorage.sbDecks` may carry
   `cols`/`rows` (1–20 each, default 5×8), edited inline in Settings → Decks.
@@ -107,6 +109,18 @@ covers base features only.
   `localStorage.sbWebrtcOut`) streams the master bus peer-to-peer to listener
   pages at `/stream/<session id>` (`stream.html`); signaling rides a Cloudflare
   Durable Object relay (`cf-deploy/src/relay.js`), audio stays P2P.
+- **Speaker volume:** a fader in the transport toolbar (`localStorage.sbVolume`,
+  squared taper) and on the phone remote, on an `outputGain` node placed *after*
+  the WebRTC Output tap — the room level moves, the stream/recording never does.
+- **Remote control:** Settings → Remote Control (enable, `localStorage.sbRemote`)
+  shares that same session ID. A phone at `/mobile/<session id>` (`mobile.html`,
+  or `/mobile` to be prompted) lists every assigned pad of every deck as one
+  scrollable column; a tap fires it on the board through the same code path a
+  local click uses, Companion press included, switching the board's deck when
+  needed. A drop-down tab carries now-playing, time left, STOP / FADE OUT /
+  pause and the queue with its total running time. Both features share one relay
+  socket; no audio ever reaches the phone. Anyone with the session ID can press
+  buttons — there is no pairing step.
   A clean visitor's Sources/Network/config reveal nothing about any add-on; the
   install textbox is the only discovery surface (obscurity by design, per the
   privacy model).

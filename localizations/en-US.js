@@ -17,6 +17,7 @@ window.SB_LOCALE = {
     menu_decks:               'Decks',
     menu_set_ip:              'Set Companion IP',
     menu_webrtc_out:          'WebRTC Output',
+    menu_remote:              'Remote Control',
     menu_prefs:               'Preferences',
     menu_addons:              'Add-ons',
     menu_language:            'Language',
@@ -153,6 +154,21 @@ window.SB_LOCALE = {
     wo_status_replaced:       'Another device took over this session ID — streaming stopped here.',
     wo_status_arm:            'Audio not armed yet — click anywhere on the page first.',
     wo_session_invalid:       'Session IDs use letters, numbers, hyphens and underscores.',
+
+    // Output volume
+    volume_label:             'VOL',
+    volume_title:             'Speaker volume — does not affect WebRTC Output',
+
+    // Remote Control
+    rc_title:                 'Remote Control',
+    rc_enable:                'Enable remote control',
+    rc_hint_url:              'Remote at: {url}',
+    rc_hint_pick:             'Choose a session ID to get a remote link.',
+    rc_warning:               'Anyone who knows this session ID can press your buttons — pick a long, hard-to-guess one.',
+    rc_status_off:            'Remote control is off.',
+    rc_status_connecting:     'Connecting to relay…',
+    rc_status_waiting:        'Connected — waiting for a remote…',
+    rc_status_remotes:        '{count} remote(s) connected.',
 
     // What's New modal
     whats_new_title:          'What’s New',

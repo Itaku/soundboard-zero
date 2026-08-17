@@ -356,6 +356,48 @@ body {
   flex-direction: column;
 }
 
+/* ── Output volume fader ──────────────────────────────────────────────────
+   Speaker level only — the WebRTC Output tap sits upstream of this node. */
+.volume-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 144px;
+  padding: 8px 10px;
+  background: #0c0c0c;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.volume-value {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.volume-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #666;
+}
+
+.volume-slider {
+  flex: 1 1 auto;
+  width: 24px;
+  min-height: 0;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;                     /* full level at the top */
+  -webkit-appearance: slider-vertical; /* older WebKit/Blink */
+  appearance: slider-vertical;
+  accent-color: #3a6ea8;
+  cursor: pointer;
+}
+
 /* ── Transport buttons ── */
 .tb-btn {
   height: 56px;
@@ -1795,6 +1837,18 @@ body.light-mode {
 .wo-status {
   margin: 2px 0 14px;
   font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Cautionary line inside a modal (e.g. "anyone with this ID can ..."). */
+.modal-note {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border-left: 3px solid #d99a2b;
+  background: rgba(217, 154, 43, 0.08);
+  font-size: 0.75rem;
+  line-height: 1.4;
   color: var(--text-muted);
 }
 

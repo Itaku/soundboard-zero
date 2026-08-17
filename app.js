@@ -245,6 +245,8 @@ function deckValue(name) { return (name || '').toLowerCase().replace(/\s+/g, '-'
 let db        = null;
 let audioCtx  = null;
 let masterGain = null;   // master bus — every voice routes through here
+let outputGain = null;   // speaker fader — sits AFTER the WebRTC Output tap
+let outputVolume = 1;    // 0..1 fader position (see "Output volume")
 const bufferCache          = new Map();
 const buttons              = new Map();
 const quickPlayBufferCache = new Map();
@@ -490,10 +492,60 @@ function ensureAudioContext() {
     // Master bus: all voices connect here, and this is the one tap point for
     // outputs beyond the speakers (e.g. WebRTC Output).
     masterGain = audioCtx.createGain();
-    masterGain.connect(audioCtx.destination);
+    // Speaker fader, deliberately DOWNSTREAM of that tap: turning the room
+    // down must never change what a listener (or an OBS recording) receives.
+    //   voices → masterGain ─┬→ outputGain → speakers
+    //                        └→ WebRTC Output capture (full level, always)
+    outputGain = audioCtx.createGain();
+    outputGain.gain.setValueAtTime(volumeGain(outputVolume), audioCtx.currentTime);
+    masterGain.connect(outputGain);
+    outputGain.connect(audioCtx.destination);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
+
+// ── Output volume ──────────────────────────────────────────────────────────
+// Speaker level only. Adjustable at the desk and from a phone remote, so the
+// operator can walk the room; the stream is tapped ahead of it and never moves.
+const VOLUME_KEY  = 'sbVolume';
+const VOLUME_RAMP = 0.05;   // short ramp instead of a step, to avoid zipper noise
+let volumePersistTimer = null;
+
+// A linear fader bunches everything useful into the top of its travel; squaring
+// the position spreads the usable range out the way a real fader does.
+function volumeGain(v) { return v * v; }
+
+function setOutputVolume(v, { persist = true, silent = false } = {}) {
+  const next = Number(v);
+  outputVolume = Number.isFinite(next) ? Math.min(1, Math.max(0, next)) : 1;
+  if (outputGain && audioCtx) {
+    const now = audioCtx.currentTime;
+    outputGain.gain.cancelScheduledValues(now);
+    outputGain.gain.setValueAtTime(outputGain.gain.value, now);
+    outputGain.gain.linearRampToValueAtTime(volumeGain(outputVolume), now + VOLUME_RAMP);
+  }
+  if (persist) {
+    // Dragging a fader fires continuously — write storage once the drag settles.
+    clearTimeout(volumePersistTimer);
+    volumePersistTimer = setTimeout(() => localStorage.setItem(VOLUME_KEY, String(outputVolume)), 300);
+  }
+  updateVolumeUI();
+  if (!silent) rcPushState();
+}
+
+const volumeSlider = document.getElementById('volumeSlider');
+const volumeValueEl = document.getElementById('volumeValue');
+function updateVolumeUI() {
+  const pct = Math.round(outputVolume * 100);
+  if (volumeSlider && document.activeElement !== volumeSlider) volumeSlider.value = String(pct);
+  if (volumeValueEl) volumeValueEl.textContent = pct + '%';
+}
+volumeSlider?.addEventListener('input', () => setOutputVolume(volumeSlider.value / 100));
+(() => {
+  const stored = parseFloat(localStorage.getItem(VOLUME_KEY));
+  setOutputVolume(Number.isFinite(stored) ? stored : 1, { persist: false, silent: true });
+  if (volumeSlider) volumeSlider.value = String(Math.round(outputVolume * 100));
+})();
 
 async function getBuffer(index) {
   if (bufferCache.has(index)) return bufferCache.get(index);
@@ -545,6 +597,25 @@ function formatTrackTime(seconds) {
   return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
+// The label the toolbar shows for the active voice, add-on override applied.
+function activeDisplayName() {
+  if (!active) return '';
+  if (active.index === -1) return active.mediaName || t('cell_unknown');
+  const record = active.record || buttons.get(active.index);
+  let name = record ? (record.name || t('cell_untitled')) : t('cell_unknown');
+  if (SB_API._displayName) {
+    const override = SB_API._displayName({ index: active.index, record });
+    if (override) name = override;
+  }
+  return name;
+}
+
+function activeRemaining() {
+  if (!active) return 0;
+  const elapsed = active.paused ? active.pausedOffset : (audioCtx.currentTime - active.startedAt);
+  return active.buffer.duration - elapsed;
+}
+
 function updateDisplay() {
   if (!active) {
     npTrackEl.textContent  = '—';
@@ -554,21 +625,9 @@ function updateDisplay() {
     return;
   }
 
-  let displayName;
-  if (active.index === -1) {
-    displayName = active.mediaName || t('cell_unknown');
-  } else {
-    const record = active.record || buttons.get(active.index);
-    displayName = record ? (record.name || t('cell_untitled')) : t('cell_unknown');
-    if (SB_API._displayName) {
-      const override = SB_API._displayName({ index: active.index, record });
-      if (override) displayName = override;
-    }
-  }
-  npTrackEl.textContent = displayName;
+  npTrackEl.textContent = activeDisplayName();
 
-  const elapsed   = active.paused ? active.pausedOffset : (audioCtx.currentTime - active.startedAt);
-  const remaining = active.buffer.duration - elapsed;
+  const remaining = activeRemaining();
   npTimeEl.textContent = formatRemaining(remaining);
   npTimeEl.style.color = active.paused ? '#f59e0b' : '#00e676';
   fitNowPlayingText();
@@ -636,6 +695,7 @@ function updateButtonStates() {
   if (active?.paused) { btnTbPause.textContent = '▶'; btnTbPause.title = 'Resume'; }
   else                { btnTbPause.textContent = '⏸'; btnTbPause.title = 'Pause'; }
   updateQueueDisplay();
+  rcOnTransport();
 }
 
 function startTimer() { clearInterval(timerInterval); timerInterval = setInterval(updateDisplay, 100); }
@@ -880,8 +940,7 @@ function updateQueueDisplay() {
   bar.appendChild(label);
 
   queue.forEach((item, qi) => {
-    const isBtn = typeof item === 'number';
-    const name  = isBtn ? (buttons.get(item)?.name || t('cell_untitled')) : (item.name || t('cell_untitled'));
+    const name = queueItemInfo(item).name;
     const chip = document.createElement('div');
     chip.className = 'queue-chip';
     const rm = document.createElement('button');
@@ -894,6 +953,18 @@ function updateQueueDisplay() {
     chip.appendChild(rm); chip.appendChild(span);
     bar.appendChild(chip);
   });
+}
+
+// Label + track length for a queue entry (a button index on the current deck,
+// or a Quick Play media reference).
+function queueItemInfo(item) {
+  if (typeof item === 'number') {
+    const record = buttons.get(item);
+    const media  = record?.mediaId ? mediaItems.find(m => m.id === record.mediaId) : null;
+    return { name: record?.name || t('cell_untitled'), dur: media?.duration || 0 };
+  }
+  const media = mediaItems.find(m => m.id === item.mediaId);
+  return { name: item.name || t('cell_untitled'), dur: media?.duration || 0 };
 }
 
 function advanceQueue() {
@@ -955,6 +1026,7 @@ function updateCellDisplay(index) {
   // Fit after the companion label exists — the fit is height-aware and must
   // see the cell's final contents.
   if (nameEl) fitCellName(nameEl);
+  rcInvalidatePads();
 }
 
 function clampGridDim(v, def) {
@@ -1003,13 +1075,7 @@ function buildGrid() {
     cell.className = 'cell';
     cell.dataset.index = i;
 
-    cell.addEventListener('click', () => {
-      const record = buttons.get(i);
-      if (!record) return;
-      if (record.mediaId) playCell(i);
-      else if (record.companion) { triggerCompanion(record.companion); SB_API.emit('cell:play', { index: i, record, hasAudio: false }); }
-      SB_API.emit('cell:click', { index: i, record });
-    });
+    cell.addEventListener('click', () => activateCell(i));
 
     cell.addEventListener('contextmenu', e => {
       e.preventDefault();
@@ -1047,6 +1113,16 @@ function buildGrid() {
       cell.classList.add('playing');
     }
   }
+}
+
+// Fire a pad exactly as clicking it does. The single entry point for local
+// clicks and for remote presses, so the two can never drift apart.
+function activateCell(index) {
+  const record = buttons.get(index);
+  if (!record) return;
+  if (record.mediaId) playCell(index);
+  else if (record.companion) { triggerCompanion(record.companion); SB_API.emit('cell:play', { index, record, hasAudio: false }); }
+  SB_API.emit('cell:click', { index, record });
 }
 
 // ── Cell context menu ──────────────────────────────────────────────────────
@@ -1283,6 +1359,17 @@ function buildDeckSelect() {
   if (Array.from(select.options).some(o => o.value === prev)) select.value = prev;
 }
 
+// A read-only button map for an arbitrary deck: the live map when it is the
+// current deck, otherwise straight from storage plus whatever add-ons
+// contribute for that deck via 'deck:peek'. Never touches app state.
+async function peekDeckButtons(deck) {
+  if (deck === currentDeck) return buttons;
+  const map = new Map();
+  for (const r of await dbGetAllForDeck(deck)) map.set(r.index, r);
+  await SB_API.emitAsync('deck:peek', { deck, buttons: map });
+  return map;
+}
+
 async function loadDeckButtons(deck) {
   buttons.clear();
   bufferCache.clear();
@@ -1486,6 +1573,7 @@ async function switchDeck(deck) {
   updateDeckSideButton(deck);
   await loadDeckButtons(deck);
   buildGrid();
+  rcPushState();
 }
 
 // ── Quick Play panel ───────────────────────────────────────────────────────
@@ -1560,6 +1648,7 @@ sessionBtn.addEventListener('click', () => {
   saveSession();
   document.querySelectorAll('#board .cell.session-played').forEach(c => c.classList.remove('session-played'));
   updateSessionBtn();
+  rcPushState();
 });
 updateSessionBtn();
 
@@ -1571,6 +1660,7 @@ SB_API.on('cell:play', ({ index, record }) => {
   sessionPlayed.add(key);
   saveSession();
   cellEl(index)?.classList.add('session-played');
+  rcPushState();
 });
 
 // ── Companion IP modal ─────────────────────────────────────────────────────
@@ -1586,18 +1676,26 @@ document.getElementById('btnIpSave').addEventListener('click', () => {
 document.getElementById('btnIpCancel').addEventListener('click', closeIpModal);
 ipBackdrop.addEventListener('click', e => { if (e.target === ipBackdrop) closeIpModal(); });
 
-// ── WebRTC Output ──────────────────────────────────────────────────────────
-// Streams the master bus to listener pages at <relay>/stream/<session id>.
-// Signaling goes through the relay over a WebSocket; the audio itself is a
-// direct peer-to-peer connection (LAN when possible) and never touches the
-// relay. SOUNDBOARD_CONFIG.streamRelay overrides the relay origin so a
-// file:// copy can still stream through a hosted relay.
+// ── Relay link (WebRTC Output + Remote Control) ────────────────────────────
+// One WebSocket to the relay, shared by two independent features that key off
+// the same session ID:
+//   • WebRTC Output streams the master bus to listener pages at
+//     <relay>/stream/<session id>. Only signaling crosses the relay — the
+//     audio is a direct peer-to-peer connection (LAN when possible).
+//   • Remote Control serves phone remotes at <relay>/mobile/<session id>.
+//     Those messages really do relay, but they are tiny JSON.
+// The link runs whenever either feature is on. SOUNDBOARD_CONFIG.streamRelay
+// overrides the relay origin so a file:// copy can still reach a hosted relay.
 const WO_KEY  = 'sbWebrtcOut';
+const RC_KEY  = 'sbRemote';
 const WO_STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 let woCfg = (() => { try { return JSON.parse(localStorage.getItem(WO_KEY)) || {}; } catch { return {}; } })();
+let rcCfg = (() => { try { return JSON.parse(localStorage.getItem(RC_KEY)) || {}; } catch { return {}; } })();
 let woSocket = null, woStreamDest = null, woRetry = null, woPingTimer = null;
 let woBackoff = 500, woStopped = true, woReplaced = false;
 const woPeers = new Map();
+const rcPeers = new Set();
+let rcTicker = null, rcStateTimer = null, rcPadsTimer = null;
 
 function woRelayOrigin() {
   const cfg = (window.SOUNDBOARD_CONFIG?.streamRelay || '').trim().replace(/\/+$/, '');
@@ -1605,6 +1703,9 @@ function woRelayOrigin() {
   return /^https?:$/.test(location.protocol) ? location.origin : null;
 }
 function woCleanSession(s) { return (s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64); }
+
+// The link is worth holding open if either feature wants it.
+function linkWanted() { return !!woCleanSession(woCfg.session) && (!!woCfg.enabled || !!rcCfg.enabled); }
 
 // Opus defaults to mono at voice bitrate; force full-band stereo. Parse the
 // parameter list properly — substring checks confuse 'sprop-stereo=1' with
@@ -1630,24 +1731,28 @@ function woSend(obj) { if (woSocket?.readyState === 1) woSocket.send(JSON.string
 function woStart() {
   const origin = woRelayOrigin();
   const session = woCleanSession(woCfg.session);
-  if (!origin || !session) return;
+  if (!origin || !session || !linkWanted()) return;
   woStopped = false;
   woReplaced = false;
-  ensureAudioContext();
-  if (audioCtx.state !== 'running') {
-    // No user gesture yet (e.g. autostart at page load): the context is
-    // suspended and the stream would carry silence. Arm on first interaction.
-    const unlock = () => {
-      document.removeEventListener('pointerdown', unlock, true);
-      document.removeEventListener('keydown', unlock, true);
-      audioCtx.resume().catch(() => {}).then(() => woUpdateStatus());
-    };
-    document.addEventListener('pointerdown', unlock, true);
-    document.addEventListener('keydown', unlock, true);
-  }
-  if (!woStreamDest) {
-    woStreamDest = audioCtx.createMediaStreamDestination();
-    masterGain.connect(woStreamDest);
+  // Audio capture only when streaming is actually on — a remote-only link
+  // must not build (or wake) an AudioContext the board never asked for.
+  if (woCfg.enabled) {
+    ensureAudioContext();
+    if (audioCtx.state !== 'running') {
+      // No user gesture yet (e.g. autostart at page load): the context is
+      // suspended and the stream would carry silence. Arm on first interaction.
+      const unlock = () => {
+        document.removeEventListener('pointerdown', unlock, true);
+        document.removeEventListener('keydown', unlock, true);
+        audioCtx.resume().catch(() => {}).then(() => woUpdateStatus());
+      };
+      document.addEventListener('pointerdown', unlock, true);
+      document.addEventListener('keydown', unlock, true);
+    }
+    if (!woStreamDest) {
+      woStreamDest = audioCtx.createMediaStreamDestination();
+      masterGain.connect(woStreamDest);
+    }
   }
   woConnect(origin, session);
   clearInterval(woPingTimer);
@@ -1661,11 +1766,12 @@ function woConnect(origin, session) {
   try { woSocket?.close(); } catch (_e) {}
   const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/api/rt/ws?session=${encodeURIComponent(session)}&role=player`);
   woSocket = ws;
-  ws.onopen = () => { woBackoff = 500; woUpdateStatus(); };
+  ws.onopen = () => { woBackoff = 500; woUpdateStatus(); rcUpdateStatus(); };
   ws.onmessage = async e => {
     let msg; try { msg = JSON.parse(e.data); } catch { return; }
-    if (msg.t === 'join') woOffer(msg.id);
-    else if (msg.t === 'leave' && msg.role === 'listener') woSignalLeave(msg.id);
+    if (msg.t === 'join') { if (msg.role === 'remote') rcJoin(msg.id); else woOffer(msg.id); }
+    else if (msg.t === 'leave') { if (msg.role === 'remote') rcLeave(msg.id); else if (msg.role === 'listener') woSignalLeave(msg.id); }
+    else if (msg.t === 'rc') rcHandle(msg.from, msg.d);
     else if (msg.t === 'answer') {
       const pc = woPeers.get(msg.from);
       if (pc) { try { await pc.setRemoteDescription(msg.d); } catch (_e) { woDrop(msg.from); } }
@@ -1683,9 +1789,13 @@ function woConnect(origin, session) {
       woReplaced = true;
       clearInterval(woPingTimer);
       [...woPeers.keys()].forEach(woDrop);
+      rcReset();
       return;
     }
     if (woStopped) return;
+    // Remotes re-announce themselves when the link comes back; drop the stale
+    // roster so the count can't drift upward across reconnects.
+    rcReset();
     woUpdateStatus();
     woRetry = setTimeout(() => woConnect(origin, session), woBackoff);
     woBackoff = Math.min(woBackoff * 2, 8000);
@@ -1706,6 +1816,7 @@ function woSignalLeave(id) {
 }
 
 async function woOffer(peerId) {
+  if (!woCfg.enabled || !woStreamDest) return;   // remote-only link: nothing to stream
   // A player signaling reconnect re-announces listeners we may already be
   // streaming to. Their audio is P2P and unaffected — leave healthy peers
   // alone instead of forcing an audible renegotiation.
@@ -1759,6 +1870,7 @@ function woStop() {
   const s = woSocket; woSocket = null;
   try { s?.close(); } catch (_e) {}
   [...woPeers.keys()].forEach(woDrop);
+  rcReset();
   woUpdateStatus();
 }
 
@@ -1768,7 +1880,9 @@ const woBackdrop = document.getElementById('webrtcOutBackdrop');
 function woUpdateStatus() {
   const el = document.getElementById('woStatus');
   if (!el) return;
-  if (woStopped) { el.textContent = t(woReplaced ? 'wo_status_replaced' : 'wo_status_off'); return; }
+  if (woReplaced) { el.textContent = t('wo_status_replaced'); return; }
+  // The link may be up purely for Remote Control — that is not "streaming".
+  if (woStopped || !woCfg.enabled) { el.textContent = t('wo_status_off'); return; }
   if (!woSocket || woSocket.readyState !== 1) { el.textContent = t('wo_status_connecting'); return; }
   if (audioCtx && audioCtx.state !== 'running') { el.textContent = t('wo_status_arm'); return; }
   const n = [...woPeers.values()].filter(pc => pc.connectionState === 'connected').length;
@@ -1806,21 +1920,249 @@ document.getElementById('btnWoSave').addEventListener('click', () => {
   woCfg = { enabled, session };
   localStorage.setItem(WO_KEY, JSON.stringify(woCfg));
   // Don't restart (and drop every listener) when nothing actually changed.
-  if (changed || (enabled && woStopped)) {
+  if (changed || (linkWanted() && woStopped)) {
     woStop();
-    if (enabled && session) woStart();
+    woStart();
   }
+  woUpdateStatus();
   closeWoModal();
 });
 document.getElementById('btnWoCancel').addEventListener('click', closeWoModal);
 woBackdrop.addEventListener('click', e => { if (e.target === woBackdrop) closeWoModal(); });
 document.getElementById('menuWebrtcOut').addEventListener('click', () => { closeAllTopbarMenus(); openWoModal(); });
 
+// ── Remote Control ─────────────────────────────────────────────────────────
+// A phone at <relay>/mobile/<session id> becomes a one-column remote for this
+// board: every assigned pad of every deck, fired here exactly as a click
+// would be (Companion presses included), plus a live now-playing / queue
+// readout. Only JSON crosses the wire — the remote never handles audio.
+//
+// Pressing a pad on a deck the board is not showing switches the board to that
+// deck first, so what happens locally is indistinguishable from a local click.
+const RC_PADS_PER_MSG = 120;   // keeps every push far under the relay's 64 KB cap
+
+function rcSend(to, d) { woSend({ t: 'rcs', to, d }); }
+function rcLive()      { return !!rcCfg.enabled && rcPeers.size > 0; }
+
+function rcReset() {
+  rcPeers.clear();
+  clearInterval(rcTicker); rcTicker = null;
+  clearTimeout(rcStateTimer); rcStateTimer = null;
+  clearTimeout(rcPadsTimer); rcPadsTimer = null;
+  rcUpdateStatus();
+}
+
+function rcJoin(id) {
+  if (!rcCfg.enabled) { rcSend(id, { k: 'denied' }); return; }
+  rcPeers.add(id);
+  rcSendDecks(id);
+  rcSendState(id);
+  rcOnTransport();
+  rcUpdateStatus();
+}
+
+function rcLeave(id) {
+  if (!rcPeers.delete(id)) return;
+  rcOnTransport();
+  rcUpdateStatus();
+}
+
+// A 1 Hz heartbeat while audio is running; the remote counts down locally
+// between pushes, so this stays cheap no matter how many remotes are on.
+function rcSyncTicker() {
+  const want = rcLive() && isAnythingPlaying();
+  if (want && !rcTicker) rcTicker = setInterval(() => rcSendState('*'), 1000);
+  else if (!want && rcTicker) { clearInterval(rcTicker); rcTicker = null; }
+}
+
+function rcPushState() {
+  if (!rcLive()) return;
+  clearTimeout(rcStateTimer);
+  rcStateTimer = setTimeout(() => rcSendState('*'), 80);
+}
+
+// Called from updateButtonStates() — the one place every transport change lands.
+function rcOnTransport() { rcSyncTicker(); rcPushState(); }
+
+// A repainted cell means the remote's pad list for this deck may be stale.
+function rcInvalidatePads() {
+  if (!rcLive()) return;
+  const deck = currentDeck;
+  clearTimeout(rcPadsTimer);
+  rcPadsTimer = setTimeout(() => rcSend('*', { k: 'invalidate', deck }), 300);
+}
+
+// Read the deck list off the live <select> so add-on decks and categories come
+// along for free.
+function rcDeckList() {
+  const sel = document.getElementById('deckSelect');
+  if (!sel) return [];
+  return Array.from(sel.options).map(o => ({
+    v: o.value,
+    n: o.textContent,
+    g: o.parentElement?.tagName === 'OPTGROUP' ? o.parentElement.label : '',
+  }));
+}
+
+function rcSendDecks(to) {
+  rcSend(to, { k: 'decks', decks: rcDeckList(), deck: currentDeck, version: APP_VERSION });
+}
+
+async function rcSendPads(to, deck) {
+  if (!rcDeckList().some(d => d.v === deck)) { rcSend(to, { k: 'pads', deck, part: 0, parts: 1, pads: [] }); return; }
+  const map = await peekDeckButtons(deck);
+  const { cols, rows } = gridSizeForDeck(deck);
+  const limit = cols * rows;
+  const pads = [];
+  for (const [i, record] of map) {
+    // Only assigned pads inside the deck's visible grid — a phone list of
+    // empty slots would be noise, and off-grid records aren't reachable.
+    if (!record || !(i >= 0) || i >= limit) continue;
+    const media = record.mediaId ? mediaItems.find(m => m.id === record.mediaId) : null;
+    pads.push({
+      i,
+      n: record.name || '',
+      c: record.companion || '',
+      a: record.mediaId ? 1 : 0,
+      o: record.overlay ? 1 : 0,
+      d: media?.duration > 0 ? Math.round(media.duration) : 0,
+      s: sessionKeyFor(i, record),
+    });
+  }
+  pads.sort((a, b) => a.i - b.i);
+  const parts = Math.max(1, Math.ceil(pads.length / RC_PADS_PER_MSG));
+  for (let part = 0; part < parts; part++) {
+    rcSend(to, { k: 'pads', deck, part, parts, pads: pads.slice(part * RC_PADS_PER_MSG, (part + 1) * RC_PADS_PER_MSG) });
+  }
+}
+
+function rcSendState(to) {
+  if (!rcCfg.enabled) return;
+  const items = queue.map(queueItemInfo);
+  rcSend(to, {
+    k: 'state',
+    deck: currentDeck,
+    playing: active ? {
+      name:      activeDisplayName(),
+      remaining: activeRemaining(),
+      duration:  active.buffer.duration,
+      paused:    !!active.paused,
+      index:     active.index,
+      deck:      active.storageDeck || '',
+    } : null,
+    busy:    isAnythingPlaying(),
+    vol:     outputVolume,
+    queue:   items.map(x => ({ n: x.name, d: Math.round(x.dur) })),
+    qtotal:  Math.round(items.reduce((sum, x) => sum + x.dur, 0)),
+    session: sessionActive,
+    played:  sessionActive ? [...sessionPlayed] : [],
+  });
+}
+
+async function rcPress(deck, index) {
+  if (!(index >= 0)) return;
+  if (deck && deck !== currentDeck) {
+    const sel = document.getElementById('deckSelect');
+    if (!Array.from(sel.options).some(o => o.value === deck)) return;
+    sel.value = deck;
+    await switchDeck(deck);
+  }
+  activateCell(index);
+}
+
+function rcQueue(deck, index) {
+  // Queue entries are indices into the current deck (a deck switch clears the
+  // queue), so a remote can only queue from the deck the board is showing.
+  if (deck && deck !== currentDeck) return;
+  if (!buttons.get(index)) return;
+  queue.push(index);
+  updateQueueDisplay();
+  rcPushState();
+}
+
+async function rcHandle(from, d) {
+  if (!d || typeof d.k !== 'string' || typeof from !== 'string') return;
+  if (!rcCfg.enabled) { rcSend(from, { k: 'denied' }); return; }
+  // A command from a remote we never saw join (its join raced a link
+  // reconnect) still counts as presence.
+  if (!rcPeers.has(from)) { rcPeers.add(from); rcUpdateStatus(); }
+  switch (d.k) {
+    case 'hello':   rcSendDecks(from); rcSendState(from); rcOnTransport(); break;
+    case 'deck':    await rcSendPads(from, String(d.deck || '')); break;
+    case 'press':   await rcPress(d.deck, d.index); break;
+    case 'queue':   rcQueue(d.deck, d.index); break;
+    case 'unqueue': if (d.at >= 0 && d.at < queue.length) { queue.splice(d.at, 1); updateQueueDisplay(); rcPushState(); } break;
+    case 'vol':     setOutputVolume(d.v); break;
+    case 'qstart':  if (!isAnythingPlaying()) advanceQueue(); break;
+    case 'stop':    stopImmediate(); break;
+    case 'fade':    fadeOutActive(); break;
+    case 'pause':   pauseResume(); break;
+  }
+}
+
+// ── Remote Control modal ───────────────────────────────────────────────────
+const rcBackdrop = document.getElementById('remoteBackdrop');
+
+function rcUpdateStatus() {
+  const el = document.getElementById('rcStatus');
+  if (!el) return;
+  if (!rcCfg.enabled) { el.textContent = t('rc_status_off'); return; }
+  if (woReplaced) { el.textContent = t('wo_status_replaced'); return; }
+  if (!woSocket || woSocket.readyState !== 1) { el.textContent = t('rc_status_connecting'); return; }
+  el.textContent = rcPeers.size ? t('rc_status_remotes', { count: rcPeers.size }) : t('rc_status_waiting');
+}
+
+function rcRefreshHint() {
+  const el = document.getElementById('rcHint');
+  if (!el) return;
+  const origin = woRelayOrigin();
+  if (!origin) { el.textContent = t('wo_hint_no_relay'); return; }
+  const session = woCleanSession(document.getElementById('rcSession').value);
+  el.textContent = session ? t('rc_hint_url', { url: `${origin}/mobile/${session}` }) : t('rc_hint_pick');
+}
+
+function openRemoteModal() {
+  document.getElementById('rcEnable').checked = !!rcCfg.enabled;
+  document.getElementById('rcSession').value = woCfg.session || '';
+  rcRefreshHint();
+  rcUpdateStatus();
+  rcBackdrop.classList.add('open');
+}
+function closeRemoteModal() { rcBackdrop.classList.remove('open'); }
+
+document.getElementById('rcSession').addEventListener('input', rcRefreshHint);
+document.getElementById('btnRcSave').addEventListener('click', () => {
+  const enabled = document.getElementById('rcEnable').checked;
+  const session = woCleanSession(document.getElementById('rcSession').value);
+  document.getElementById('rcSession').value = session;   // echo back the cleaned value
+  if (enabled && !session) {
+    document.getElementById('rcHint').textContent = t('wo_session_invalid');
+    return;
+  }
+  const changed = !!rcCfg.enabled !== enabled || (woCfg.session || '') !== session;
+  rcCfg = { enabled };
+  localStorage.setItem(RC_KEY, JSON.stringify(rcCfg));
+  if ((woCfg.session || '') !== session) {
+    // One session ID per board — the WebRTC Output modal edits the same value.
+    woCfg = { ...woCfg, session };
+    localStorage.setItem(WO_KEY, JSON.stringify(woCfg));
+  }
+  if (changed || (linkWanted() && woStopped)) {
+    woStop();
+    woStart();
+  }
+  rcUpdateStatus();
+  closeRemoteModal();
+});
+document.getElementById('btnRcCancel').addEventListener('click', closeRemoteModal);
+rcBackdrop.addEventListener('click', e => { if (e.target === rcBackdrop) closeRemoteModal(); });
+document.getElementById('menuRemote').addEventListener('click', () => { closeAllTopbarMenus(); openRemoteModal(); });
+
 try {
-  if (woCfg.enabled && woCfg.session) woStart();
+  if (linkWanted()) woStart();
 } catch (e) {
   // Autostart must never abort the rest of the app's boot.
-  console.warn('WebRTC Output autostart failed:', e);
+  console.warn('Relay link autostart failed:', e);
   try { woStop(); } catch (_e) {}
 }
 
@@ -2071,10 +2413,24 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.9.3';
+const APP_VERSION = '1.11.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.11.0',
+    date: '2026-08-17',
+    added: [
+      'Speaker volume fader, next to the transport buttons and on the phone remote — walk the room and set the level from where the audience is sitting. It moves the speakers only: WebRTC Output is tapped ahead of the fader, so a listener or an OBS recording always gets full level no matter where you leave it.',
+    ],
+  },
+  {
+    version: '1.10.0',
+    date: '2026-08-17',
+    added: [
+      'Mobile remote control — turn it on in Settings → Remote Control and open /mobile/<session id> on a phone. You get every deck as one scrollable column of buttons; tapping one fires it on the computer exactly like clicking it there, Companion presses included. A drop-down tab at the top shows the current song, time left, STOP / FADE OUT / pause, and the queue with its total running time.',
+    ],
+  },
   {
     version: '1.9.3',
     date: '2026-08-15',

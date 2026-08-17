@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121212">
+<title>Soundboard Zero — Remote</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #121212;
+    --panel: #1c1c1c;
+    --panel-2: #242424;
+    --line: #2f2f2f;
+    --text: #e0e0e0;
+    --muted: #8a8a8a;
+    --accent: #3a6ea8;
+    --green: #00e676;
+    --amber: #f59e0b;
+    --red: #c0392b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; touch-action: manipulation; }
+  button, select, input { font: inherit; color: inherit; }
+
+  /* ── Session gate ── */
+  .gate { margin: auto; padding: 24px; width: 100%; max-width: 360px; text-align: center; }
+  .gate h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 6px; }
+  .gate p { font-size: 0.8rem; color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+  .gate input {
+    width: 100%; padding: 13px 12px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel); text-align: center; letter-spacing: 0.04em;
+  }
+  .gate button {
+    width: 100%; margin-top: 12px; padding: 13px; border-radius: 9px; border: none;
+    background: var(--accent); color: #fff; font-weight: 600;
+  }
+  .gate .err { color: var(--amber); font-size: 0.78rem; margin-top: 10px; min-height: 1em; }
+
+  /* ── Now-playing bar (the dropdown tab) ── */
+  .np {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: calc(9px + env(safe-area-inset-top)) 12px 9px;
+    background: var(--panel); border: none; border-bottom: 1px solid var(--line);
+    text-align: left; position: sticky; top: 0; z-index: 5;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
+  .dot.live { background: var(--green); }
+  .dot.warn { background: var(--amber); }
+  .dot.down { background: var(--red); }
+  .np-name {
+    flex: 1 1 auto; min-width: 0; font-size: 0.92rem; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .np-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--muted); }
+  .np-time.on { color: var(--green); }
+  .np-time.paused { color: var(--amber); }
+  .chev { flex: 0 0 auto; color: var(--muted); font-size: 0.7rem; transition: transform 0.15s; }
+  .np.open .chev { transform: rotate(180deg); }
+
+  /* ── Dropdown panel ── */
+  .panel { flex: 0 0 auto; background: var(--panel-2); border-bottom: 1px solid var(--line); padding: 12px; }
+  .panel[hidden] { display: none; }
+  .prow { display: flex; justify-content: space-between; gap: 12px; font-size: 0.82rem; padding: 3px 0; }
+  .prow span { color: var(--muted); flex: 0 0 auto; }
+  .prow strong { font-weight: 600; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow strong.num { font-variant-numeric: tabular-nums; }
+  /* Speaker fader. Big travel and a fat thumb — this gets used while walking
+     the room, not while looking at the screen. */
+  .vol { margin: 14px 0 2px; }
+  .vol-head { display: flex; justify-content: space-between; font-size: 0.72rem;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+  .vol-head b { color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  .vol input {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 30px;
+    background: transparent; margin: 0;
+  }
+  /* --pct is set from JS so the travelled part of the track fills in — readable
+     at a glance from across a room. */
+  .vol input::-webkit-slider-runnable-track {
+    height: 8px; border-radius: 4px;
+    background: linear-gradient(to right, var(--accent) var(--pct, 100%), #3a3a3a var(--pct, 100%));
+  }
+  .vol input::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px;
+    border-radius: 50%; background: var(--accent); border: 2px solid #6ea0d8;
+  }
+  .vol input::-moz-range-track {
+    height: 8px; border-radius: 4px;
+    background: linear-gradient(to right, var(--accent) var(--pct, 100%), #3a3a3a var(--pct, 100%));
+  }
+  .vol input::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 2px solid #6ea0d8; }
+  .vol-note { font-size: 0.66rem; color: var(--muted); margin-top: 2px; }
+
+  .transport { display: flex; gap: 8px; margin: 12px 0 4px; }
+  .transport button {
+    flex: 1 1 0; padding: 12px 4px; border-radius: 8px; border: 1px solid var(--line);
+    background: #2e2e2e; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em;
+  }
+  .transport button:disabled { opacity: 0.35; }
+  .transport .stop { background: #7a2622; border-color: #8e2f2a; }
+  .transport .fade { background: #7a5a1a; border-color: #8e6a1f; }
+  .qhead {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 14px 0 6px; font-size: 0.72rem; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+  }
+  .qstart { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: #2e2e2e; font-size: 0.72rem; }
+  .qlist { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow-y: auto; }
+  .qlist li {
+    display: flex; align-items: center; gap: 8px; padding: 8px 0;
+    border-top: 1px solid var(--line); font-size: 0.82rem;
+  }
+  .qlist li .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qlist li .d { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.76rem; }
+  .qlist li button { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #2e2e2e; color: var(--muted); }
+  .qempty { color: var(--muted); font-size: 0.8rem; padding: 8px 0; }
+
+  /* ── Deck picker ── */
+  .deckbar { flex: 0 0 auto; padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .deckbar select {
+    width: 100%; padding: 11px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel); font-size: 0.92rem;
+  }
+
+  /* ── Pad list — one column, scrolls ── */
+  .pads {
+    flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 12px calc(18px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .pad {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    min-height: 58px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel);
+    text-align: left; cursor: pointer; transition: background 0.1s, border-color 0.1s;
+  }
+  .pad:active { background: #333; }
+  .pad.hit { background: var(--accent); border-color: var(--accent); }
+  .pad.playing { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+  /* Played-this-session mark — a check, like the board's own corner mark, so it
+     reads alongside the green "playing" edge instead of fighting it. */
+  .pad.played .pad-name::after { content: ' ✓'; color: #e2564a; font-weight: 700; }
+  .pad-main { flex: 1 1 auto; min-width: 0; }
+  .pad-name { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad-meta { margin-top: 3px; font-size: 0.7rem; color: var(--muted); display: flex; gap: 8px; }
+  .pad-meta .tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .pad-dur { flex: 0 0 auto; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pad-q {
+    flex: 0 0 auto; width: 38px; height: 38px; border-radius: 8px;
+    border: 1px solid var(--line); background: #2b2b2b; color: var(--muted); font-size: 1.1rem;
+  }
+  .pad-q:active { background: var(--accent); color: #fff; }
+  .listnote { color: var(--muted); font-size: 0.78rem; text-align: center; padding: 18px 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<script>
+// NOTE: like the stream listener, this standalone remote page is intentionally
+// English-only — it ships as a single self-contained file so a phone can load
+// it over a flaky connection, and it is not part of the localized app shell.
+//
+// It never touches audio. Every press is relayed to the player page, which
+// fires the pad through its normal click path (Companion trigger included).
+(function () {
+  var CLEAN = function (s) { return (s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64); };
+  var STORE_KEY = 'sbRemoteSession';
+
+  // ── Session id: /mobile/<id>, ?session=<id>, or ask ──────────────────────
+  var m = location.pathname.match(/^\/mobile\/([^\/?#]*)/);
+  var raw = (m && m[1]) || new URLSearchParams(location.search).get('session') || '';
+  try { raw = decodeURIComponent(raw); } catch (e) { /* keep raw */ }
+  var session = CLEAN(raw);
+
+  if (!session) { showGate(); return; }
+  start(session);
+
+  function showGate() {
+    var last = '';
+    try { last = localStorage.getItem(STORE_KEY) || ''; } catch (e) {}
+    var wrap = document.createElement('div');
+    wrap.className = 'gate';
+    wrap.innerHTML =
+      '<h1>Soundboard Remote</h1>' +
+      '<p>Enter the session ID shown in the board’s Remote Control settings.</p>' +
+      '<input id="gs" placeholder="session id" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+      '<button id="gb">Connect</button>' +
+      '<div class="err" id="ge"></div>';
+    document.body.appendChild(wrap);
+    var input = wrap.querySelector('#gs');
+    input.value = last;
+    var go = function () {
+      var s = CLEAN(input.value);
+      if (!s) { wrap.querySelector('#ge').textContent = 'Letters, numbers, hyphens and underscores.'; return; }
+      try { localStorage.setItem(STORE_KEY, s); } catch (e) {}
+      // Land on the shareable form of the URL so a reload skips this prompt.
+      try { history.replaceState(null, '', '/mobile/' + encodeURIComponent(s)); } catch (e) {}
+      wrap.remove();
+      start(s);
+    };
+    wrap.querySelector('#gb').addEventListener('click', go);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    input.focus();
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  function start(sess) {
+    try { localStorage.setItem(STORE_KEY, sess); } catch (e) {}
+
+    // ── Shell ─────────────────────────────────────────────────────────────
+    document.body.insertAdjacentHTML('beforeend',
+      '<button class="np" id="npBar">' +
+        '<span class="dot" id="dot"></span>' +
+        '<span class="np-name" id="npName">Connecting…</span>' +
+        '<span class="np-time" id="npTime">—</span>' +
+        '<span class="chev">▼</span>' +
+      '</button>' +
+      '<section class="panel" id="panel" hidden>' +
+        '<div class="prow"><span>Now playing</span><strong id="pName">—</strong></div>' +
+        '<div class="prow"><span>Time left</span><strong class="num" id="pTime">—</strong></div>' +
+        '<div class="prow"><span>Board deck</span><strong id="pDeck">—</strong></div>' +
+        '<div class="vol">' +
+          '<div class="vol-head"><span>Speaker volume</span><b id="volVal">—</b></div>' +
+          '<input type="range" id="volSlider" min="0" max="100" step="1" value="100">' +
+          '<div class="vol-note">Room level only — the stream keeps full level.</div>' +
+        '</div>' +
+        '<div class="transport">' +
+          '<button class="stop" id="bStop">STOP</button>' +
+          '<button class="fade" id="bFade">FADE OUT</button>' +
+          '<button id="bPause">⏸</button>' +
+        '</div>' +
+        '<div class="qhead"><span id="qHead">Queue</span><button class="qstart" id="bQStart" hidden>▶ Start queue</button></div>' +
+        '<ul class="qlist" id="qList"></ul>' +
+      '</section>' +
+      '<div class="deckbar"><select id="deckSel"></select></div>' +
+      '<main class="pads" id="pads"><div class="listnote" id="note">Waiting for the board…</div></main>');
+
+    var el = function (id) { return document.getElementById(id); };
+    var dot = el('dot'), npName = el('npName'), npTime = el('npTime');
+    var panel = el('panel'), npBar = el('npBar');
+    var deckSel = el('deckSel'), padsEl = el('pads');
+
+    // ── State ─────────────────────────────────────────────────────────────
+    var ws = null, backoff = 500, pingTimer = null, helloTimer = null;
+    var paired = false, denied = false, full = false;
+    var decks = [], decksKey = '', boardDeck = '', browseDeck = '';
+    var padCache = {};        // deck -> pad array
+    var incoming = {};        // deck -> { parts, got, pads } while chunks arrive
+    var state = null;         // last state push
+    var volTouchedAt = 0;     // last local fader move; inbound level is ignored just after
+    var volSentAt = 0, volPending = null, volTimer = null;
+    var VOL_HOLD = 600;
+    var stateAt = 0;          // performance.now() when it landed
+    var padNodes = [];        // { pad, el }
+    var renderedQueueable = false;   // did the last render include "＋" buttons?
+
+    // ── Helpers ───────────────────────────────────────────────────────────
+    function clock(sec) {
+      var total = Math.max(0, Math.round(sec));
+      var h = Math.floor(total / 3600), mm = Math.floor((total % 3600) / 60), ss = total % 60;
+      var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+      return h ? h + ':' + p(mm) + ':' + p(ss) : mm + ':' + p(ss);
+    }
+    function send(d) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'rc', d: d })); }
+
+    // Remaining time between the player's 1 Hz pushes, ticked locally.
+    function liveRemaining() {
+      if (!state || !state.playing) return null;
+      if (state.playing.paused) return state.playing.remaining;
+      return state.playing.remaining - (performance.now() - stateAt) / 1000;
+    }
+
+    // ── Connection ────────────────────────────────────────────────────────
+    function connect() {
+      var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(proto + location.host + '/api/rt/ws?session=' + encodeURIComponent(sess) + '&role=remote');
+      ws.onopen = function () {
+        backoff = 500; full = false;
+        // Keepalive: the edge idles out silent WebSockets (~100 s); the relay
+        // auto-answers 'ping' without waking the Durable Object.
+        clearInterval(pingTimer);
+        pingTimer = setInterval(function () { if (ws.readyState === 1) ws.send('ping'); }, 30000);
+        // The board answers 'hello' with a full snapshot. Repeating it slowly
+        // also doubles as presence detection: an idle board pushes nothing.
+        send({ k: 'hello' });
+        clearInterval(helloTimer);
+        helloTimer = setInterval(function () { send({ k: 'hello' }); }, 20000);
+        paintStatus();
+      };
+      ws.onmessage = function (e) {
+        var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
+        if (msg.t === 'rcs') handle(msg.d);
+        else if (msg.t === 'leave' && msg.role === 'player') { paired = false; paintStatus(); }
+      };
+      ws.onclose = function (e) {
+        clearInterval(pingTimer); clearInterval(helloTimer);
+        paired = false;
+        if (e && e.code === 4001) {
+          // Too many remotes on this session — back off instead of hammering.
+          full = true; paintStatus();
+          setTimeout(connect, 30000);
+          return;
+        }
+        paintStatus();
+        setTimeout(connect, backoff);
+        backoff = Math.min(backoff * 2, 8000);
+      };
+      ws.onerror = function () { try { ws.close(); } catch (err) {} };
+    }
+
+    // ── Inbound ───────────────────────────────────────────────────────────
+    function handle(d) {
+      if (!d || typeof d.k !== 'string') return;
+      if (d.k === 'denied') { denied = true; paired = false; paintStatus(); return; }
+      denied = false;
+      // A board that just came back may have been edited while it was away.
+      if (!paired && browseDeck) { delete padCache[browseDeck]; requestDeck(browseDeck); }
+      paired = true;
+
+      if (d.k === 'decks') {
+        boardDeck = d.deck || '';
+        var key = JSON.stringify(d.decks || []);
+        if (key !== decksKey) {
+          decksKey = key;
+          decks = d.decks || [];
+          buildDeckSelect();
+        }
+        // First snapshot: follow whatever deck the board is on.
+        if (!browseDeck) selectDeck(boardDeck || (decks[0] && decks[0].v) || '');
+        paintStatus();
+      } else if (d.k === 'pads') {
+        var slot = incoming[d.deck];
+        if (!slot || slot.parts !== d.parts || d.part === 0) slot = incoming[d.deck] = { parts: d.parts, got: 0, pads: [] };
+        slot.pads = slot.pads.concat(d.pads || []);
+        slot.got++;
+        if (slot.got >= slot.parts) {
+          padCache[d.deck] = slot.pads;
+          delete incoming[d.deck];
+          if (d.deck === browseDeck) renderPads();
+        }
+      } else if (d.k === 'state') {
+        state = d; stateAt = performance.now();
+        boardDeck = d.deck || '';
+        paintState();
+        markPads();
+      } else if (d.k === 'invalidate') {
+        delete padCache[d.deck];
+        delete incoming[d.deck];
+        if (d.deck === browseDeck) requestDeck(browseDeck);
+      }
+    }
+
+    function requestDeck(deck) {
+      if (deck) send({ k: 'deck', deck: deck });
+    }
+
+    // ── Deck picker ───────────────────────────────────────────────────────
+    function buildDeckSelect() {
+      deckSel.innerHTML = '';
+      var group = null, groupName = null;
+      decks.forEach(function (d) {
+        var opt = document.createElement('option');
+        opt.value = d.v; opt.textContent = d.n;
+        if (d.g) {
+          if (d.g !== groupName) {
+            group = document.createElement('optgroup');
+            group.label = d.g; groupName = d.g;
+            deckSel.appendChild(group);
+          }
+          group.appendChild(opt);
+        } else {
+          group = null; groupName = null;
+          deckSel.appendChild(opt);
+        }
+      });
+      if (browseDeck) deckSel.value = browseDeck;
+    }
+
+    function selectDeck(deck) {
+      browseDeck = deck;
+      if (deckSel.value !== deck) deckSel.value = deck;
+      if (padCache[deck]) renderPads();
+      else { note('Loading…'); requestDeck(deck); }
+    }
+
+    deckSel.addEventListener('change', function () { selectDeck(deckSel.value); });
+
+    // ── Pad list ──────────────────────────────────────────────────────────
+    function note(text) {
+      padsEl.innerHTML = '';
+      padNodes = [];
+      if (!text) return;
+      var d = document.createElement('div');
+      d.className = 'listnote';
+      d.textContent = text;
+      padsEl.appendChild(d);
+    }
+
+    function renderPads() {
+      var pads = padCache[browseDeck];
+      if (!pads) { note('Loading…'); return; }
+      if (!pads.length) { note('No buttons on this deck yet.'); return; }
+
+      padsEl.innerHTML = '';
+      padNodes = [];
+      // Queue entries are indices into the deck the board is showing, so the
+      // board has to be on this deck for queueing to mean anything.
+      var canQueue = browseDeck === boardDeck;
+      renderedQueueable = canQueue;
+
+      pads.forEach(function (p) {
+        var row = document.createElement('div');
+        row.className = 'pad';
+        row.setAttribute('role', 'button');
+
+        var main = document.createElement('div');
+        main.className = 'pad-main';
+        var name = document.createElement('div');
+        name.className = 'pad-name';
+        name.textContent = p.n || '—';
+        main.appendChild(name);
+
+        var meta = document.createElement('div');
+        meta.className = 'pad-meta';
+        if (p.c) { var c = document.createElement('span'); c.className = 'tag'; c.textContent = p.c; meta.appendChild(c); }
+        if (p.o) { var o = document.createElement('span'); o.className = 'tag'; o.textContent = 'over'; meta.appendChild(o); }
+        if (!p.a) { var s = document.createElement('span'); s.textContent = 'trigger only'; meta.appendChild(s); }
+        if (meta.childNodes.length) main.appendChild(meta);
+        row.appendChild(main);
+
+        if (p.d) {
+          var dur = document.createElement('span');
+          dur.className = 'pad-dur';
+          dur.textContent = clock(p.d);
+          row.appendChild(dur);
+        }
+        // Trigger-only pads are queueable too — the board fires their Companion
+        // press and moves straight on, exactly as its own queue does.
+        if (canQueue) {
+          var q = document.createElement('button');
+          q.className = 'pad-q';
+          q.type = 'button';
+          q.textContent = '＋';
+          q.title = 'Add to queue';
+          q.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            send({ k: 'queue', deck: browseDeck, index: p.i });
+            flash(q);
+          });
+          row.appendChild(q);
+        }
+
+        row.addEventListener('click', function () {
+          send({ k: 'press', deck: browseDeck, index: p.i });
+          flash(row);
+        });
+
+        padsEl.appendChild(row);
+        padNodes.push({ pad: p, el: row });
+      });
+      markPads();
+    }
+
+    function flash(node) {
+      node.classList.add('hit');
+      setTimeout(function () { node.classList.remove('hit'); }, 180);
+    }
+
+    // Playing / already-played marks, refreshed on every state push.
+    function markPads() {
+      var playing = state && state.playing;
+      var played = (state && state.played) || [];
+      padNodes.forEach(function (n) {
+        var isPlaying = !!playing && playing.index === n.pad.i && playing.deck === browseDeck && !playing.paused;
+        n.el.classList.toggle('playing', isPlaying);
+        n.el.classList.toggle('played', played.indexOf(n.pad.s) !== -1);
+      });
+    }
+
+    // ── Now-playing + queue readout ───────────────────────────────────────
+    function paintStatus() {
+      var connecting = !ws || ws.readyState !== 1;
+      dot.className = 'dot' + (paired ? ' live' : (connecting ? ' down' : ' warn'));
+      if (paired) return;                       // paintState owns the text once paired
+      npTime.textContent = '—';
+      npTime.className = 'np-time';
+      npName.textContent =
+        denied      ? 'Remote control is off on the board' :
+        full        ? 'Too many remotes on this session' :
+        connecting  ? 'Reconnecting…' :
+                      'Waiting for the board…';
+      if (!padNodes.length && !padCache[browseDeck]) note(npName.textContent);
+    }
+
+    function paintState() {
+      var p = state && state.playing;
+      npName.textContent = p ? p.name : 'Nothing playing';
+      el('pName').textContent = p ? p.name : '—';
+      el('pDeck').textContent = deckLabel(boardDeck);
+
+      var rem = liveRemaining();
+      npTime.textContent = p ? '-' + clock(rem) : '—';
+      npTime.className = 'np-time' + (p ? (p.paused ? ' paused' : ' on') : '');
+      el('pTime').textContent = p ? (p.paused ? '-' + clock(rem) + ' (paused)' : '-' + clock(rem)) : '—';
+
+      var q = (state && state.queue) || [];
+      var qtotal = (state && state.qtotal) || 0;
+      // "Time left" for the whole show: what is playing now plus everything queued.
+      var all = qtotal + (p ? Math.max(0, rem) : 0);
+      el('qHead').textContent = q.length
+        ? 'Queue · ' + q.length + ' · ' + clock(all) + ' left'
+        : 'Queue · empty';
+
+      var list = el('qList');
+      list.innerHTML = '';
+      if (!q.length) {
+        var em = document.createElement('div');
+        em.className = 'qempty';
+        em.textContent = 'Nothing queued.';
+        list.appendChild(em);
+      }
+      q.forEach(function (item, i) {
+        var li = document.createElement('li');
+        var n = document.createElement('span'); n.className = 'n'; n.textContent = item.n;
+        var d = document.createElement('span'); d.className = 'd'; d.textContent = item.d ? clock(item.d) : '';
+        var rm = document.createElement('button'); rm.type = 'button'; rm.textContent = '×';
+        rm.addEventListener('click', function () { send({ k: 'unqueue', at: i }); });
+        li.appendChild(n); li.appendChild(d); li.appendChild(rm);
+        list.appendChild(li);
+      });
+
+      // Don't yank the fader out from under a thumb that is on it. This is a
+      // timestamp, not a flag latched by pointerup/change — a missed release
+      // event would otherwise leave the fader permanently deaf to the board.
+      if (state && typeof state.vol === 'number' && performance.now() - volTouchedAt > VOL_HOLD) {
+        showVol(Math.round(state.vol * 100));
+      }
+
+      var busy = !!(state && state.busy);
+      el('bStop').disabled = !busy;
+      el('bFade').disabled = !busy;
+      el('bPause').disabled = !p;
+      el('bPause').textContent = p && p.paused ? '▶' : '⏸';
+      el('bQStart').hidden = !(q.length && !busy);
+
+      // The board may have changed decks — queue buttons appear/disappear with it.
+      if (padNodes.length && (browseDeck === boardDeck) !== renderedQueueable) renderPads();
+      paintStatus();
+    }
+
+    function deckLabel(v) {
+      for (var i = 0; i < decks.length; i++) if (decks[i].v === v) return decks[i].n;
+      return v || '—';
+    }
+
+    // ── Controls ──────────────────────────────────────────────────────────
+    npBar.addEventListener('click', function () {
+      var open = panel.hidden;
+      panel.hidden = !open;
+      npBar.classList.toggle('open', open);
+    });
+    // Fader: stream at ~8 Hz while dragging (with a trailing send so the final
+    // position always lands), and hold off inbound updates until the thumb is
+    // released — otherwise the board's own echo fights the drag.
+    var volEl = el('volSlider');
+    function showVol(pct) {
+      volEl.value = String(pct);
+      volEl.style.setProperty('--pct', pct + '%');
+      el('volVal').textContent = pct + '%';
+    }
+    function pushVol(v) {
+      var now = performance.now();
+      volPending = v;
+      if (now - volSentAt >= 120) { volSentAt = now; send({ k: 'vol', v: v }); volPending = null; return; }
+      clearTimeout(volTimer);
+      volTimer = setTimeout(function () {
+        if (volPending === null) return;
+        volSentAt = performance.now();
+        send({ k: 'vol', v: volPending });
+        volPending = null;
+      }, 120);
+    }
+    volEl.addEventListener('input', function () {
+      volTouchedAt = performance.now();
+      showVol(Number(volEl.value));
+      pushVol(volEl.value / 100);
+    });
+
+    el('bStop').addEventListener('click', function () { send({ k: 'stop' }); });
+    el('bFade').addEventListener('click', function () { send({ k: 'fade' }); });
+    el('bPause').addEventListener('click', function () { send({ k: 'pause' }); });
+    el('bQStart').addEventListener('click', function () { send({ k: 'qstart' }); });
+
+    // Local countdown between the board's 1 Hz pushes.
+    setInterval(function () {
+      if (!paired || !state || !state.playing || state.playing.paused) return;
+      var rem = liveRemaining();
+      npTime.textContent = '-' + clock(rem);
+      el('pTime').textContent = '-' + clock(rem);
+      var q = (state.queue || []), qtotal = state.qtotal || 0;
+      el('qHead').textContent = q.length
+        ? 'Queue · ' + q.length + ' · ' + clock(qtotal + Math.max(0, rem)) + ' left'
+        : 'Queue · empty';
+    }, 250);
+
+    // A backgrounded phone drops its socket; reconnect the moment it is back.
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && (!ws || ws.readyState > 1)) connect();
+    });
+
+    paintStatus();
+    connect();
+  }
+})();
+</script>
+</body>
+</html>
