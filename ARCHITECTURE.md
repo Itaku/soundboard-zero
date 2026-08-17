@@ -66,6 +66,7 @@ extension is "mutate the payload," not return values.
 | `app:ready` | after `init()` | `{}` | one-time setup (prefer `onReady`) |
 | `deck:build` | building the deck `<select>` | `{ select, appendOption, beginGroup, endGroup }` | append its own decks/optgroups |
 | `deck:load` *(async)* | after base loads a deck's buttons | `{ deck, buttons }` | add records to the `buttons` map |
+| `deck:peek` *(async)* | a read-only listing of a deck that is **not** current | `{ deck, buttons }` | add records to the scratch map (never touch app state) |
 | `deck:switch` | deck changed | `{ deck, previousDeck }` | refresh its panels |
 | `cell:render` | drawing a cell | `{ index, el, record, nameHandled, companionHandled, timeHandled }` | draw into `el`; set flags to suppress base name/companion/track-time badge |
 | `cell:play` | a cell fired | `{ index, record, hasAudio, overlay? }` (`overlay` present only on overlay/no-audio plays) | react to playback |
@@ -227,6 +228,46 @@ strings registered via `addStrings(locale, …)`, then the key itself.
 attributes; `inject()` and modal helpers call it on what they insert. Changing
 language reloads the page.
 
+## Relay link — WebRTC Output & Remote Control
+
+Both features key off one **session ID** (`localStorage.sbWebrtcOut.session`,
+editable from either modal) and share **one WebSocket** to the relay, opened by
+`woStart()` whenever `linkWanted()` — i.e. either feature is enabled and a
+session ID exists. One Cloudflare Durable Object per session
+(`cf-deploy/src/relay.js`) with three roles: `player` (the board, at most one —
+a new one closes the old with code 4000), `listener` (≤16), `remote` (≤8).
+
+- **WebRTC Output** relays only signaling (`offer` / `answer` / `ice`, routed by
+  peer id); the audio is a direct P2P connection to `/stream/<id>`
+  (`stream.html`). The capture node is built only when streaming is enabled, so
+  a remote-only link never creates an AudioContext.
+- **Remote Control** genuinely relays, but only tiny JSON, routed **by role**:
+  `{t:'rc'}` remote→player (commands), `{t:'rcs'}` player→remote (state, either
+  broadcast with `to:'*'` or addressed to one remote id). The relay enforces the
+  direction, so a listener cannot inject commands and a remote cannot push state
+  to other remotes.
+
+The remote page (`mobile.html`, served at `/mobile` and `/mobile/<id>`) holds no
+board data of its own. The player answers `hello` with the deck list, `deck`
+with that deck's assigned pads (chunked at 120 per message, well under the
+relay's 64 KB cap), and pushes `state` on every transport change plus a 1 Hz
+heartbeat while audio runs — the phone interpolates the countdown locally
+between pushes. `invalidate` tells it a deck's pad list went stale.
+
+Two rules keep the board and the remote from drifting apart:
+
+- **A remote press goes through `activateCell(index)`** — the same function the
+  local click handler calls, so Companion triggers, `cell:play` / `cell:click`
+  and session marking are identical by construction. Pressing a pad on a deck
+  the board is not showing **switches the board to that deck first**; the board
+  follows the remote.
+- **Queue entries are indices into the current deck** (a deck switch clears the
+  queue), so `rcQueue` refuses cross-deck adds and the phone hides its `＋`
+  buttons whenever it is browsing a deck the board is not on.
+
+Anyone who knows the session ID can press buttons — there is no pairing step.
+The Remote Control modal says so; pick a long session ID.
+
 ## Offline mode (`sw.js`)
 
 On HTTPS deployments `app.js` registers `sw.js`, a service worker that
@@ -243,7 +284,8 @@ Design points that must hold:
   installed machine. The Cloudflare gate's `Cache-Control: no-store` on
   `/addons/*` doesn't block this — that header governs HTTP caches, not the
   Cache API (and the gate check already ran on the original request).
-- **`/api/*` is never intercepted** (health checks and signaling must reflect
+- **`/api/*` is never intercepted** (health checks, signaling and remote-control
+  traffic must reflect
   real connectivity) and only plain 200, non-redirected, same-origin responses
   are cached (a stored redirect breaks later offline navigations).
 - **Offline notice:** a pill above the now-playing display (`#offlineNotice`),

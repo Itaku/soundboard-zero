@@ -1798,6 +1798,18 @@ body.light-mode {
   color: var(--text-muted);
 }
 
+/* Cautionary line inside a modal (e.g. "anyone with this ID can ..."). */
+.modal-note {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border-left: 3px solid #d99a2b;
+  background: rgba(217, 154, 43, 0.08);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 /* ── What's New ───────────────────────────────────────────────────────────── */
 .wn-current {
   font-size: 0.8rem;
