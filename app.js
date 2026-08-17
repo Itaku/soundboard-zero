@@ -2112,13 +2112,35 @@ function rcUpdateStatus() {
   el.textContent = rcPeers.size ? t('rc_status_remotes', { count: rcPeers.size }) : t('rc_status_waiting');
 }
 
+// The remote URL for whatever is currently typed in the modal, or null when
+// there is nothing to link to yet.
+function rcRemoteUrl() {
+  const origin = woRelayOrigin();
+  const session = woCleanSession(document.getElementById('rcSession')?.value);
+  return origin && session ? `${origin}/mobile/${session}` : null;
+}
+
+// Scanning beats typing a session ID into a phone. Generated locally (SB_QR)
+// rather than by an image service — the board must work offline, and a session
+// ID is not something to hand to a third party.
+function rcRefreshQr(url) {
+  const wrap = document.getElementById('rcQr');
+  const canvas = document.getElementById('rcQrCanvas');
+  if (!wrap || !canvas) return;
+  let drawn = false;
+  try { drawn = !!url && !!window.SB_QR && SB_QR.draw(canvas, url, { targetPx: 208 }); }
+  catch (_e) { drawn = false; }   // a missing/failed QR must never break the modal
+  wrap.hidden = !drawn;
+}
+
 function rcRefreshHint() {
   const el = document.getElementById('rcHint');
   if (!el) return;
   const origin = woRelayOrigin();
+  const url = rcRemoteUrl();
+  rcRefreshQr(url);
   if (!origin) { el.textContent = t('wo_hint_no_relay'); return; }
-  const session = woCleanSession(document.getElementById('rcSession').value);
-  el.textContent = session ? t('rc_hint_url', { url: `${origin}/mobile/${session}` }) : t('rc_hint_pick');
+  el.textContent = url ? t('rc_hint_url', { url }) : t('rc_hint_pick');
 }
 
 function openRemoteModal() {
@@ -2413,10 +2435,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.12.0',
+    date: '2026-08-17',
+    added: [
+      'Settings → Remote Control now shows a QR code for the remote link — point a phone camera at it instead of typing the session ID. It is generated on your machine, so it works offline and the session ID never leaves the board.',
+    ],
+  },
   {
     version: '1.11.0',
     date: '2026-08-17',

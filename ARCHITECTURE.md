@@ -292,6 +292,14 @@ Two rules keep the board and the remote from drifting apart:
 Anyone who knows the session ID can press buttons — there is no pairing step.
 The Remote Control modal says so; pick a long session ID.
 
+The modal also renders the remote URL as a QR code so a phone can scan it
+rather than have the session ID typed in. `qr.js` (`SB_QR`) is a self-contained
+byte-mode encoder, EC level M, versions 1–10 — written out rather than pulled
+from a library or an image service because the board has to work from `file://`
+and offline, and the session ID must not travel to a third party. It returns
+null above version 10 and the modal simply hides the code, so an over-long URL
+degrades to the printed link instead of an unscannable image.
+
 ## Offline mode (`sw.js`)
 
 On HTTPS deployments `app.js` registers `sw.js`, a service worker that
