@@ -61,6 +61,18 @@
     flex: 1 1 auto; min-width: 0; font-size: 0.92rem; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  /* Queue depth stays visible even with the panel closed — it is also the
+     second half of the "added to queue" confirmation. */
+  .np-q {
+    flex: 0 0 auto; font-size: 0.68rem; font-weight: 700; padding: 2px 7px;
+    border-radius: 999px; background: #33455c; color: #cfe2f7; letter-spacing: 0.03em;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .np-q[hidden] { display: none; }
+  .np-q.bump { background: var(--accent); color: #fff; }
+  /* Session lamp in the bar, so "am I tracking?" is answerable at a glance. */
+  .np-sess { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px rgba(0,230,118,0.6); }
+  .np-sess[hidden] { display: none; }
   .np-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--muted); }
   .np-time.on { color: var(--green); }
   .np-time.paused { color: var(--amber); }
@@ -68,15 +80,22 @@
   .np.open .chev { transform: rotate(180deg); }
 
   /* ── Dropdown panel ── */
-  .panel { flex: 0 0 auto; background: var(--panel-2); border-bottom: 1px solid var(--line); padding: 12px; }
+  /* The panel does not shrink (you opened it on purpose, so its contents should
+     be readable) but it IS hard-capped, and that cap is what reserves room for
+     the pads below. Anything past the cap scrolls inside the panel. */
+  .panel {
+    flex: 0 0 auto; max-height: 56vh; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--panel-2); border-bottom: 1px solid var(--line); padding: 12px;
+  }
   .panel[hidden] { display: none; }
-  .prow { display: flex; justify-content: space-between; gap: 12px; font-size: 0.82rem; padding: 3px 0; }
+  .prow { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; padding: 2px 0; }
   .prow span { color: var(--muted); flex: 0 0 auto; }
   .prow strong { font-weight: 600; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow strong.num { font-variant-numeric: tabular-nums; }
   /* Speaker fader. Big travel and a fat thumb — this gets used while walking
      the room, not while looking at the screen. */
-  .vol { margin: 14px 0 2px; }
+  .vol { margin: 10px 0 2px; }
   .vol-head { display: flex; justify-content: space-between; font-size: 0.72rem;
     text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
   .vol-head b { color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; }
@@ -101,7 +120,18 @@
   .vol input::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 2px solid #6ea0d8; }
   .vol-note { font-size: 0.66rem; color: var(--muted); margin-top: 2px; }
 
-  .transport { display: flex; gap: 8px; margin: 12px 0 4px; }
+  /* Session state, mirroring the board's Start/End Session button. */
+  .sess-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; }
+  .sess-state { flex: 1 1 auto; display: flex; align-items: center; gap: 7px; font-size: 0.8rem; }
+  .sess-lamp { width: 9px; height: 9px; border-radius: 50%; background: #444; flex: 0 0 auto; }
+  .sess-lamp.on { background: var(--green); box-shadow: 0 0 6px rgba(0, 230, 118, 0.6); }
+  .sess-btn {
+    flex: 0 0 auto; padding: 9px 16px; border-radius: 8px;
+    border: 1px solid var(--line); background: #2e2e2e; font-size: 0.78rem; font-weight: 700;
+  }
+  .sess-btn.on { background: #1d4b30; border-color: #2c7a4b; }
+
+  .transport { display: flex; gap: 8px; margin: 10px 0 4px; }
   .transport button {
     flex: 1 1 0; padding: 12px 4px; border-radius: 8px; border: 1px solid var(--line);
     background: #2e2e2e; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em;
@@ -110,20 +140,36 @@
   .transport .stop { background: #7a2622; border-color: #8e2f2a; }
   .transport .fade { background: #7a5a1a; border-color: #8e6a1f; }
   .qhead {
-    display: flex; justify-content: space-between; align-items: center;
-    margin: 14px 0 6px; font-size: 0.72rem; text-transform: uppercase;
+    display: flex; align-items: center; gap: 8px;
+    margin: 10px 0 0; font-size: 0.72rem; text-transform: uppercase;
     letter-spacing: 0.06em; color: var(--muted);
   }
-  .qstart { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: #2e2e2e; font-size: 0.72rem; }
-  .qlist { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow-y: auto; }
+  /* The whole header is the collapse toggle — the queue is reference
+     information, and a long one should never squeeze out the pads. */
+  .qtoggle {
+    flex: 1 1 auto; display: flex; align-items: center; gap: 6px;
+    padding: 6px 0; background: none; border: none; text-align: left;
+    font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit;
+  }
+  .qtoggle .chev { font-size: 0.6rem; transition: transform 0.15s; }
+  .qtoggle.open .chev { transform: rotate(180deg); }
+  .qstart { flex: 0 0 auto; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: #2e2e2e; font-size: 0.72rem; }
+  /* A CONSTANT box (~3 rows), not a growing one: queueing a track then must not
+     move anything below it, so the pad list never shifts under a thumb no
+     matter how deep the queue gets. Collapsing the header removes it entirely. */
+  .qlist {
+    list-style: none; margin: 0; padding: 0;
+    height: 12vh; min-height: 76px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  .qlist[hidden] { display: none; }
   .qlist li {
-    display: flex; align-items: center; gap: 8px; padding: 8px 0;
-    border-top: 1px solid var(--line); font-size: 0.82rem;
+    display: flex; align-items: center; gap: 8px; padding: 4px 0;
+    border-top: 1px solid var(--line); font-size: 0.78rem;
   }
   .qlist li .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .qlist li .d { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.76rem; }
-  .qlist li button { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #2e2e2e; color: var(--muted); }
-  .qempty { color: var(--muted); font-size: 0.8rem; padding: 8px 0; }
+  .qlist li .d { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.72rem; }
+  .qlist li button { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--line); background: #2e2e2e; color: var(--muted); font-size: 0.85rem; line-height: 1; }
+  .qempty { color: var(--muted); font-size: 0.76rem; padding: 6px 0; }
 
   /* ── Deck picker ── */
   .deckbar { flex: 0 0 auto; padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -134,7 +180,7 @@
 
   /* ── Pad list — one column, scrolls ── */
   .pads {
-    flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
     padding: 8px 12px calc(18px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; gap: 8px;
   }
@@ -160,6 +206,14 @@
     border: 1px solid var(--line); background: #2b2b2b; color: var(--muted); font-size: 1.1rem;
   }
   .pad-q:active { background: var(--accent); color: #fff; }
+  /* The previous code added .hit here, but the only rule was .pad.hit — so
+     pressing "+" gave no feedback at all. Confirm it plainly: the button turns
+     into a check for a beat. */
+  .pad-q.hit {
+    background: var(--green); border-color: var(--green); color: #06331b;
+    transform: scale(1.12);
+  }
+  .pad-q { transition: background 0.12s, color 0.12s, transform 0.12s; }
   .listnote { color: var(--muted); font-size: 0.78rem; text-align: center; padding: 18px 6px; line-height: 1.5; }
 </style>
 </head>
@@ -221,6 +275,8 @@
       '<button class="np" id="npBar">' +
         '<span class="dot" id="dot"></span>' +
         '<span class="np-name" id="npName">Connecting…</span>' +
+        '<span class="np-sess" id="npSess" hidden title="Session running"></span>' +
+        '<span class="np-q" id="npQ" hidden>Q 0</span>' +
         '<span class="np-time" id="npTime">—</span>' +
         '<span class="chev">▼</span>' +
       '</button>' +
@@ -228,6 +284,10 @@
         '<div class="prow"><span>Now playing</span><strong id="pName">—</strong></div>' +
         '<div class="prow"><span>Time left</span><strong class="num" id="pTime">—</strong></div>' +
         '<div class="prow"><span>Board deck</span><strong id="pDeck">—</strong></div>' +
+        '<div class="sess-row">' +
+          '<span class="sess-state"><i class="sess-lamp" id="sessLamp"></i><span id="sessText">Session off</span></span>' +
+          '<button class="sess-btn" id="bSession">Start Session</button>' +
+        '</div>' +
         '<div class="vol">' +
           '<div class="vol-head"><span>Speaker volume</span><b id="volVal">—</b></div>' +
           '<input type="range" id="volSlider" min="0" max="100" step="1" value="100">' +
@@ -238,7 +298,10 @@
           '<button class="fade" id="bFade">FADE OUT</button>' +
           '<button id="bPause">⏸</button>' +
         '</div>' +
-        '<div class="qhead"><span id="qHead">Queue</span><button class="qstart" id="bQStart" hidden>▶ Start queue</button></div>' +
+        '<div class="qhead">' +
+          '<button class="qtoggle open" id="qToggle"><span class="chev">▼</span><span id="qHead">Queue</span></button>' +
+          '<button class="qstart" id="bQStart" hidden>▶ Start queue</button>' +
+        '</div>' +
         '<ul class="qlist" id="qList"></ul>' +
       '</section>' +
       '<div class="deckbar"><select id="deckSel"></select></div>' +
@@ -256,6 +319,8 @@
     var padCache = {};        // deck -> pad array
     var incoming = {};        // deck -> { parts, got, pads } while chunks arrive
     var state = null;         // last state push
+    var queueOpen = true;     // collapse state for the queue list (remembered)
+    try { queueOpen = localStorage.getItem('sbRemoteQueueOpen') !== '0'; } catch (e) {}
     var volTouchedAt = 0;     // last local fader move; inbound level is ignored just after
     var volSentAt = 0, volPending = null, volTimer = null;
     var VOL_HOLD = 600;
@@ -454,7 +519,7 @@
           q.addEventListener('click', function (ev) {
             ev.stopPropagation();
             send({ k: 'queue', deck: browseDeck, index: p.i });
-            flash(q);
+            confirmQueued(q);
           });
           row.appendChild(q);
         }
@@ -473,6 +538,21 @@
     function flash(node) {
       node.classList.add('hit');
       setTimeout(function () { node.classList.remove('hit'); }, 180);
+      buzz(12);
+    }
+
+    // Phones are used without looking at them, so a tap you cannot feel or see
+    // is a tap you will make twice.
+    function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+    // "+" acknowledges locally straight away (the round trip is not instant),
+    // and the queue chip in the bar updates when the board confirms.
+    function confirmQueued(btn) {
+      btn.classList.add('hit');
+      btn.textContent = '✓';
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function () { btn.classList.remove('hit'); btn.textContent = '＋'; }, 750);
+      buzz(18);
     }
 
     // Playing / already-played marks, refreshed on every state push.
@@ -512,14 +592,17 @@
       npTime.className = 'np-time' + (p ? (p.paused ? ' paused' : ' on') : '');
       el('pTime').textContent = p ? (p.paused ? '-' + clock(rem) + ' (paused)' : '-' + clock(rem)) : '—';
 
-      var q = (state && state.queue) || [];
-      var qtotal = (state && state.qtotal) || 0;
-      // "Time left" for the whole show: what is playing now plus everything queued.
-      var all = qtotal + (p ? Math.max(0, rem) : 0);
-      el('qHead').textContent = q.length
-        ? 'Queue · ' + q.length + ' · ' + clock(all) + ' left'
-        : 'Queue · empty';
+      // Session state — the board's Start/End Session button, mirrored here.
+      var on = !!(state && state.session);
+      el('sessLamp').classList.toggle('on', on);
+      el('sessText').textContent = on ? 'Session running' : 'Session off';
+      el('bSession').textContent = on ? 'End Session' : 'Start Session';
+      el('bSession').classList.toggle('on', on);
+      el('npSess').hidden = !on;
 
+      renderQueueSummary();
+
+      var q = (state && state.queue) || [];
       var list = el('qList');
       list.innerHTML = '';
       if (!q.length) {
@@ -551,6 +634,8 @@
       el('bPause').disabled = !p;
       el('bPause').textContent = p && p.paused ? '▶' : '⏸';
       el('bQStart').hidden = !(q.length && !busy);
+
+      applyQueueOpen();
 
       // The board may have changed decks — queue buttons appear/disappear with it.
       if (padNodes.length && (browseDeck === boardDeck) !== renderedQueueable) renderPads();
@@ -599,6 +684,45 @@
     el('bFade').addEventListener('click', function () { send({ k: 'fade' }); });
     el('bPause').addEventListener('click', function () { send({ k: 'pause' }); });
     el('bQStart').addEventListener('click', function () { send({ k: 'qstart' }); });
+    el('bSession').addEventListener('click', function () {
+      send({ k: 'session', on: !(state && state.session) });
+      flash(el('bSession'));
+    });
+
+    // Queue depth AND run time in the always-visible bar, so the number is
+    // there with the panel shut. Same figure the panel header shows: what is
+    // playing now plus everything queued behind it.
+    var lastQCount = -1;
+    function renderQueueSummary() {
+      var q = (state && state.queue) || [];
+      var playing = state && state.playing;
+      var rem = liveRemaining();
+      var left = ((state && state.qtotal) || 0) + (playing ? Math.max(0, rem) : 0);
+      el('qHead').textContent = q.length
+        ? 'Queue · ' + q.length + ' · ' + clock(left) + ' left'
+        : 'Queue · empty';
+
+      var chip = el('npQ');
+      chip.hidden = !q.length;
+      if (q.length) chip.textContent = 'Q ' + q.length + ' · ' + clock(left);
+      if (q.length > lastQCount && lastQCount >= 0) {
+        chip.classList.add('bump');
+        clearTimeout(chip._t);
+        chip._t = setTimeout(function () { chip.classList.remove('bump'); }, 600);
+      }
+      lastQCount = q.length;
+    }
+
+    function applyQueueOpen() {
+      el('qList').hidden = !queueOpen;
+      el('qToggle').classList.toggle('open', queueOpen);
+    }
+    el('qToggle').addEventListener('click', function () {
+      queueOpen = !queueOpen;
+      try { localStorage.setItem('sbRemoteQueueOpen', queueOpen ? '1' : '0'); } catch (e) {}
+      applyQueueOpen();
+    });
+    applyQueueOpen();
 
     // Local countdown between the board's 1 Hz pushes.
     setInterval(function () {
@@ -606,10 +730,7 @@
       var rem = liveRemaining();
       npTime.textContent = '-' + clock(rem);
       el('pTime').textContent = '-' + clock(rem);
-      var q = (state.queue || []), qtotal = state.qtotal || 0;
-      el('qHead').textContent = q.length
-        ? 'Queue · ' + q.length + ' · ' + clock(qtotal + Math.max(0, rem)) + ' left'
-        : 'Queue · empty';
+      renderQueueSummary();
     }, 250);
 
     // A backgrounded phone drops its socket; reconnect the moment it is back.

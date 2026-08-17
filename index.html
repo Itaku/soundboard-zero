@@ -295,6 +295,10 @@
         <input type="text" id="rcSession" data-i18n-placeholder="wo_session_placeholder" placeholder="e.g. my-show-1" autocomplete="off" spellcheck="false">
         <span class="field-hint" id="rcHint"></span>
       </div>
+      <div class="rc-qr" id="rcQr" hidden>
+        <canvas id="rcQrCanvas"></canvas>
+        <span class="rc-qr-caption" data-i18n="rc_qr_caption">Scan with a phone camera to open this remote.</span>
+      </div>
       <p class="modal-note" data-i18n="rc_warning">Anyone who knows this session ID can press your buttons — pick a long, hard-to-guess one.</p>
       <div class="wo-status" id="rcStatus"></div>
       <div class="modal-actions">
@@ -319,6 +323,7 @@
   <input type="file" id="importFileInput" accept=".zip" hidden>
 
   <script src="jszip.min.js"></script>
+  <script src="qr.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="tour.js"></script>

@@ -1642,14 +1642,17 @@ function updateSessionBtn() {
   sessionBtn.title       = t(sessionActive ? 'session_end_title' : 'session_start_title');
   sessionBtn.classList.toggle('session-on', sessionActive);
 }
-sessionBtn.addEventListener('click', () => {
-  sessionActive = !sessionActive;
+// Single entry point for the topbar button and for a phone remote, so the two
+// can't drift apart.
+function setSessionActive(on) {
+  sessionActive = !!on;
   sessionPlayed.clear();                // start fresh; end = unmark everything
   saveSession();
   document.querySelectorAll('#board .cell.session-played').forEach(c => c.classList.remove('session-played'));
   updateSessionBtn();
   rcPushState();
-});
+}
+sessionBtn.addEventListener('click', () => setSessionActive(!sessionActive));
 updateSessionBtn();
 
 // Every play path — audio, overlay, companion-only, queue — emits 'cell:play'.
@@ -2093,6 +2096,7 @@ async function rcHandle(from, d) {
     case 'queue':   rcQueue(d.deck, d.index); break;
     case 'unqueue': if (d.at >= 0 && d.at < queue.length) { queue.splice(d.at, 1); updateQueueDisplay(); rcPushState(); } break;
     case 'vol':     setOutputVolume(d.v); break;
+    case 'session': setSessionActive(d.on); break;
     case 'qstart':  if (!isAnythingPlaying()) advanceQueue(); break;
     case 'stop':    stopImmediate(); break;
     case 'fade':    fadeOutActive(); break;
@@ -2112,13 +2116,35 @@ function rcUpdateStatus() {
   el.textContent = rcPeers.size ? t('rc_status_remotes', { count: rcPeers.size }) : t('rc_status_waiting');
 }
 
+// The remote URL for whatever is currently typed in the modal, or null when
+// there is nothing to link to yet.
+function rcRemoteUrl() {
+  const origin = woRelayOrigin();
+  const session = woCleanSession(document.getElementById('rcSession')?.value);
+  return origin && session ? `${origin}/mobile/${session}` : null;
+}
+
+// Scanning beats typing a session ID into a phone. Generated locally (SB_QR)
+// rather than by an image service — the board must work offline, and a session
+// ID is not something to hand to a third party.
+function rcRefreshQr(url) {
+  const wrap = document.getElementById('rcQr');
+  const canvas = document.getElementById('rcQrCanvas');
+  if (!wrap || !canvas) return;
+  let drawn = false;
+  try { drawn = !!url && !!window.SB_QR && SB_QR.draw(canvas, url, { targetPx: 208 }); }
+  catch (_e) { drawn = false; }   // a missing/failed QR must never break the modal
+  wrap.hidden = !drawn;
+}
+
 function rcRefreshHint() {
   const el = document.getElementById('rcHint');
   if (!el) return;
   const origin = woRelayOrigin();
+  const url = rcRemoteUrl();
+  rcRefreshQr(url);
   if (!origin) { el.textContent = t('wo_hint_no_relay'); return; }
-  const session = woCleanSession(document.getElementById('rcSession').value);
-  el.textContent = session ? t('rc_hint_url', { url: `${origin}/mobile/${session}` }) : t('rc_hint_pick');
+  el.textContent = url ? t('rc_hint_url', { url }) : t('rc_hint_pick');
 }
 
 function openRemoteModal() {
@@ -2413,10 +2439,35 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.2';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.12.2',
+    date: '2026-08-17',
+    added: [
+      'Phone remote: the queue chip in the top bar now shows the running time as well as the count — how long until the queue is finished, counting down live, without opening the drop-down.',
+    ],
+  },
+  {
+    version: '1.12.1',
+    date: '2026-08-17',
+    fixed: [
+      'Phone remote: the “+” button now confirms a queue add — it flashes to a check mark, buzzes, and a queue count appears in the top bar. It previously gave no feedback at all.',
+      'Phone remote: a long queue no longer squeezes the pad buttons off screen. The list is more compact, capped at about four rows before it scrolls, and the whole queue can be collapsed by tapping its header.',
+    ],
+    added: [
+      'Phone remote: session state is now visible and controllable — a lamp in the top bar while a session is running, plus Start/End Session in the drop-down panel.',
+    ],
+  },
+  {
+    version: '1.12.0',
+    date: '2026-08-17',
+    added: [
+      'Settings → Remote Control now shows a QR code for the remote link — point a phone camera at it instead of typing the session ID. It is generated on your machine, so it works offline and the session ID never leaves the board.',
+    ],
+  },
   {
     version: '1.11.0',
     date: '2026-08-17',

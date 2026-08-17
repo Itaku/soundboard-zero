@@ -20,6 +20,7 @@ Soundboard x Companion/
   config.js           optional static per-deck Companion triggers (empty by default)
   stream.html         standalone WebRTC Output listener page (/stream/<session id>)
   mobile.html         standalone phone remote page (/mobile, /mobile/<session id>)
+  qr.js               SB_QR — self-contained QR encoder (no dependency, works offline)
   sw.js               service worker: offline shell cache (HTTPS deployments only)
   jszip.min.js        vendored, for ZIP export/import
   logo.png            toolbar logo
@@ -98,7 +99,7 @@ covers base features only.
 
 ## Key architecture decisions & invariants
 - **Base purity:** the base (`index.html`, `style.css`, `app.js`, `tour.js`,
-  `config.js`, `stream.html`, `mobile.html`, `en-US.js`) contains **zero** add-on
+  `config.js`, `stream.html`, `mobile.html`, `qr.js`, `en-US.js`) contains **zero** add-on
   references —
   verified by grep.
 - **Per-deck grid size:** deck entries in `localStorage.sbDecks` may carry
@@ -118,7 +119,13 @@ covers base features only.
   scrollable column; a tap fires it on the board through the same code path a
   local click uses, Companion press included, switching the board's deck when
   needed. A drop-down tab carries now-playing, time left, STOP / FADE OUT /
-  pause and the queue with its total running time. Both features share one relay
+  pause, the speaker fader, session start/end and the queue with its total
+  running time. The queue box is a fixed height and collapsible so a deep queue
+  never pushes pads off screen; session state and the queue's depth + remaining
+  run time show in the always-visible bar, so the show's time left is readable
+  without opening the drop-down. The settings modal shows a QR code of that link
+  (generated locally by `qr.js`) so a phone can scan it instead of typing the
+  session ID. Both features share one relay
   socket; no audio ever reaches the phone. Anyone with the session ID can press
   buttons — there is no pairing step.
   A clean visitor's Sources/Network/config reveal nothing about any add-on; the

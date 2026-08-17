@@ -10,7 +10,7 @@
 // Keep VERSION in sync with APP_VERSION in app.js: a deploy changes this
 // file's bytes, which is what makes the browser install the new worker and
 // lets the page surface its "new version ready" toast.
-const VERSION = '1.11.0';
+const VERSION = '1.12.2';
 const CACHE_NAME = 'sb-shell-v' + VERSION;
 
 // Core shell. './' is the served index page, cached under the site root so
@@ -21,6 +21,7 @@ const PRECACHE = [
   'style.css',
   'tour.js',
   'config.js',
+  'qr.js',
   'jszip.min.js',
   'logo.png',
   'localizations/index.js',

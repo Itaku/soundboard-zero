@@ -164,6 +164,7 @@ window.SB_LOCALE = {
     rc_enable:                'Enable remote control',
     rc_hint_url:              'Remote at: {url}',
     rc_hint_pick:             'Choose a session ID to get a remote link.',
+    rc_qr_caption:            'Scan with a phone camera to open this remote.',
     rc_warning:               'Anyone who knows this session ID can press your buttons — pick a long, hard-to-guess one.',
     rc_status_off:            'Remote control is off.',
     rc_status_connecting:     'Connecting to relay…',
