@@ -108,8 +108,32 @@ extension is "mutate the payload," not return values.
 - `masterBus` — the master `GainNode` every base voice routes through
   (self-initializing: reading it creates the AudioContext if needed). Add-ons
   that produce their own audio should connect output nodes here — using
-  `masterBus.context` — so master-level features (e.g. the WebRTC Output
-  stream tap) see their audio too. Never connect to `destination` directly.
+  `masterBus.context` — so master-level features (the WebRTC Output stream tap
+  and the speaker fader) see their audio too. Never connect to `destination`
+  directly, and never touch `masterGain.gain` — that is the shared bus, not a
+  volume control.
+
+## Output graph & the speaker fader
+
+```
+every voice ─→ masterGain ─┬─→ outputGain ─→ destination   (speakers, faded)
+                           └─→ MediaStreamDestination      (WebRTC Output, always full level)
+```
+
+`masterGain` is the bus and the single tap point; `outputGain` is the **speaker
+fader** and sits deliberately *downstream* of the tap. That ordering is the
+whole feature: the operator can walk the venue and pull the room level to zero
+while a listener page or an OBS recording keeps receiving full-level audio.
+**Never implement volume by changing `masterGain.gain`** — that is upstream of
+the tap and would move the stream with it.
+
+The fader position lives in `outputVolume` (0–1, `localStorage.sbVolume`,
+debounced write) and is applied through `volumeGain(v) = v * v` — a linear
+fader bunches everything useful into the top of its travel. `setOutputVolume()`
+ramps over 50 ms rather than stepping (zipper noise) and is the only writer;
+the toolbar strip, a phone remote (`{k:'vol'}`) and the restore-on-boot path
+all go through it. Reading or showing the fader never opens an AudioContext —
+the value is just stored until `ensureAudioContext()` builds the node.
 
 ## Playback engine
 

@@ -245,6 +245,8 @@ function deckValue(name) { return (name || '').toLowerCase().replace(/\s+/g, '-'
 let db        = null;
 let audioCtx  = null;
 let masterGain = null;   // master bus — every voice routes through here
+let outputGain = null;   // speaker fader — sits AFTER the WebRTC Output tap
+let outputVolume = 1;    // 0..1 fader position (see "Output volume")
 const bufferCache          = new Map();
 const buttons              = new Map();
 const quickPlayBufferCache = new Map();
@@ -490,10 +492,60 @@ function ensureAudioContext() {
     // Master bus: all voices connect here, and this is the one tap point for
     // outputs beyond the speakers (e.g. WebRTC Output).
     masterGain = audioCtx.createGain();
-    masterGain.connect(audioCtx.destination);
+    // Speaker fader, deliberately DOWNSTREAM of that tap: turning the room
+    // down must never change what a listener (or an OBS recording) receives.
+    //   voices → masterGain ─┬→ outputGain → speakers
+    //                        └→ WebRTC Output capture (full level, always)
+    outputGain = audioCtx.createGain();
+    outputGain.gain.setValueAtTime(volumeGain(outputVolume), audioCtx.currentTime);
+    masterGain.connect(outputGain);
+    outputGain.connect(audioCtx.destination);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
+
+// ── Output volume ──────────────────────────────────────────────────────────
+// Speaker level only. Adjustable at the desk and from a phone remote, so the
+// operator can walk the room; the stream is tapped ahead of it and never moves.
+const VOLUME_KEY  = 'sbVolume';
+const VOLUME_RAMP = 0.05;   // short ramp instead of a step, to avoid zipper noise
+let volumePersistTimer = null;
+
+// A linear fader bunches everything useful into the top of its travel; squaring
+// the position spreads the usable range out the way a real fader does.
+function volumeGain(v) { return v * v; }
+
+function setOutputVolume(v, { persist = true, silent = false } = {}) {
+  const next = Number(v);
+  outputVolume = Number.isFinite(next) ? Math.min(1, Math.max(0, next)) : 1;
+  if (outputGain && audioCtx) {
+    const now = audioCtx.currentTime;
+    outputGain.gain.cancelScheduledValues(now);
+    outputGain.gain.setValueAtTime(outputGain.gain.value, now);
+    outputGain.gain.linearRampToValueAtTime(volumeGain(outputVolume), now + VOLUME_RAMP);
+  }
+  if (persist) {
+    // Dragging a fader fires continuously — write storage once the drag settles.
+    clearTimeout(volumePersistTimer);
+    volumePersistTimer = setTimeout(() => localStorage.setItem(VOLUME_KEY, String(outputVolume)), 300);
+  }
+  updateVolumeUI();
+  if (!silent) rcPushState();
+}
+
+const volumeSlider = document.getElementById('volumeSlider');
+const volumeValueEl = document.getElementById('volumeValue');
+function updateVolumeUI() {
+  const pct = Math.round(outputVolume * 100);
+  if (volumeSlider && document.activeElement !== volumeSlider) volumeSlider.value = String(pct);
+  if (volumeValueEl) volumeValueEl.textContent = pct + '%';
+}
+volumeSlider?.addEventListener('input', () => setOutputVolume(volumeSlider.value / 100));
+(() => {
+  const stored = parseFloat(localStorage.getItem(VOLUME_KEY));
+  setOutputVolume(Number.isFinite(stored) ? stored : 1, { persist: false, silent: true });
+  if (volumeSlider) volumeSlider.value = String(Math.round(outputVolume * 100));
+})();
 
 async function getBuffer(index) {
   if (bufferCache.has(index)) return bufferCache.get(index);
@@ -1999,6 +2051,7 @@ function rcSendState(to) {
       deck:      active.storageDeck || '',
     } : null,
     busy:    isAnythingPlaying(),
+    vol:     outputVolume,
     queue:   items.map(x => ({ n: x.name, d: Math.round(x.dur) })),
     qtotal:  Math.round(items.reduce((sum, x) => sum + x.dur, 0)),
     session: sessionActive,
@@ -2039,6 +2092,7 @@ async function rcHandle(from, d) {
     case 'press':   await rcPress(d.deck, d.index); break;
     case 'queue':   rcQueue(d.deck, d.index); break;
     case 'unqueue': if (d.at >= 0 && d.at < queue.length) { queue.splice(d.at, 1); updateQueueDisplay(); rcPushState(); } break;
+    case 'vol':     setOutputVolume(d.v); break;
     case 'qstart':  if (!isAnythingPlaying()) advanceQueue(); break;
     case 'stop':    stopImmediate(); break;
     case 'fade':    fadeOutActive(); break;
@@ -2359,10 +2413,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.11.0',
+    date: '2026-08-17',
+    added: [
+      'Speaker volume fader, next to the transport buttons and on the phone remote — walk the room and set the level from where the audience is sitting. It moves the speakers only: WebRTC Output is tapped ahead of the fader, so a listener or an OBS recording always gets full level no matter where you leave it.',
+    ],
+  },
   {
     version: '1.10.0',
     date: '2026-08-17',

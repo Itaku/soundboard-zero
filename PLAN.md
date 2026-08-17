@@ -109,6 +109,9 @@ covers base features only.
   `localStorage.sbWebrtcOut`) streams the master bus peer-to-peer to listener
   pages at `/stream/<session id>` (`stream.html`); signaling rides a Cloudflare
   Durable Object relay (`cf-deploy/src/relay.js`), audio stays P2P.
+- **Speaker volume:** a fader in the transport toolbar (`localStorage.sbVolume`,
+  squared taper) and on the phone remote, on an `outputGain` node placed *after*
+  the WebRTC Output tap — the room level moves, the stream/recording never does.
 - **Remote control:** Settings → Remote Control (enable, `localStorage.sbRemote`)
   shares that same session ID. A phone at `/mobile/<session id>` (`mobile.html`,
   or `/mobile` to be prompted) lists every assigned pad of every deck as one

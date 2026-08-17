@@ -155,6 +155,10 @@ window.SB_LOCALE = {
     wo_status_arm:            'Audio not armed yet — click anywhere on the page first.',
     wo_session_invalid:       'Session IDs use letters, numbers, hyphens and underscores.',
 
+    // Output volume
+    volume_label:             'VOL',
+    volume_title:             'Speaker volume — does not affect WebRTC Output',
+
     // Remote Control
     rc_title:                 'Remote Control',
     rc_enable:                'Enable remote control',
