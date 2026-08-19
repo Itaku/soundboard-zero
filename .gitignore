@@ -4,3 +4,8 @@ dist/
 build/
 .DS_Store
 *.log
+
+# Cloudflare / wrangler local state
+cf-deploy/.wrangler/
+# Build output: deploy.sh rm -rf's and repopulates this from the latest deploy zip
+cf-deploy/public/
