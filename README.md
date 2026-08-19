@@ -62,8 +62,7 @@ qr.js               SB_QR — self-contained QR encoder
 sw.js               service worker (offline shell cache)
 jszip.min.js        vendored, for ZIP export/import
 localizations/      locale registry + en-US strings
-addons/<code>/      one folder per add-on
-deploy/             versioned release zips
+addons/<code>/      one folder per add-on (optional; not tracked here)
 cf-deploy/          Cloudflare Workers deployment (worker + relay Durable Object)
 ```
 
@@ -81,7 +80,8 @@ WebRTC Output, and the phone remote.
 ## Deploying
 
 Production runs on Cloudflare Workers (Static Assets). After any runtime-file
-change, build a versioned zip into `deploy/`, then:
+change, build a versioned zip into `deploy/` (a build artifact — not tracked in
+git), then:
 
 ```sh
 cf-deploy/deploy.sh

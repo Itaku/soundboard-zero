@@ -9,3 +9,9 @@ build/
 cf-deploy/.wrangler/
 # Build output: deploy.sh rm -rf's and repopulates this from the latest deploy zip
 cf-deploy/public/
+
+# Private add-ons — kept in a separate private repo, cloned in as addons/.
+# The base contains zero references to any add-on; never commit this.
+addons/
+# Release zips are build artifacts and embed addons/ — never commit them.
+deploy/
