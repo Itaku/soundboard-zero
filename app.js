@@ -530,7 +530,7 @@ function setOutputVolume(v, { persist = true, silent = false } = {}) {
     volumePersistTimer = setTimeout(() => localStorage.setItem(VOLUME_KEY, String(outputVolume)), 300);
   }
   updateVolumeUI();
-  if (!silent) rcPushState();
+  if (!silent) { rcPushState(); cvPush(); }
 }
 
 const volumeSlider = document.getElementById('volumeSlider');
@@ -696,6 +696,7 @@ function updateButtonStates() {
   else                { btnTbPause.textContent = '⏸'; btnTbPause.title = 'Pause'; }
   updateQueueDisplay();
   rcOnTransport();
+  cvOnTransport();
 }
 
 function startTimer() { clearInterval(timerInterval); timerInterval = setInterval(updateDisplay, 100); }
@@ -922,7 +923,7 @@ async function playMediaDirect(item) {
 function updateQueueDisplay() {
   const bar = document.getElementById('queueBar');
   bar.innerHTML = '';
-  if (!queue.length) { bar.classList.remove('visible'); return; }
+  if (!queue.length) { bar.classList.remove('visible'); cvPush(); return; }
   bar.classList.add('visible');
 
   if (!isAnythingPlaying()) {
@@ -953,6 +954,7 @@ function updateQueueDisplay() {
     chip.appendChild(rm); chip.appendChild(span);
     bar.appendChild(chip);
   });
+  cvPush();
 }
 
 // Label + track length for a queue entry (a button index on the current deck,
@@ -1289,11 +1291,153 @@ btnTbFadeOut.addEventListener('click', () => { if (active) fadeOutActive(); SB_A
 btnTbPause.addEventListener('click', pauseResume);
 
 // ── Companion trigger ──────────────────────────────────────────────────────
-function triggerCompanion(companion) {
+function companionApi(path) {
   const ip = localStorage.getItem('companionIp');
-  if (!ip) return;
-  fetch(`http://${ip}:8000/api/location/${companion}/press`, { method: 'POST' }).catch(() => {});
+  return ip ? `http://${ip}:8000/api/${path}` : null;
 }
+
+function triggerCompanion(companion) {
+  const url = companionApi(`location/${companion}/press`);
+  if (url) fetch(url, { method: 'POST' }).catch(() => {});
+}
+
+// ── Companion status variables ─────────────────────────────────────────────
+// Board status mirrored into Companion custom variables, so a surface button
+// can show what is playing without anyone looking at this screen. Same HTTP
+// API as a trigger, different endpoint:
+//     POST /api/custom-variable/<name>/value?value=<value>
+// Written one variable per request (that is the shape of the API), so every
+// value is cached and only re-sent when it actually changes — a 1 Hz tick
+// while a track runs then costs three small requests a second, not eight.
+const CV_KEY    = 'sbCompanionVars';
+const CV_PREFIX = 'sbz_';
+const CV_PUSH_DEBOUNCE = 80;    // collapse the burst of calls one transport change makes
+
+// Suffix order here is the order the Companion IP modal lists them in.
+const CV_VARS = [
+  { name: 'current_track',   label: 'cv_current_track'   },
+  { name: 'next_track',      label: 'cv_next_track'      },
+  { name: 'elapsed',         label: 'cv_elapsed'         },
+  { name: 'remaining',       label: 'cv_remaining'       },
+  { name: 'remaining_queue', label: 'cv_remaining_queue' },
+  { name: 'status',          label: 'cv_status'          },
+  { name: 'tracks_queued',   label: 'cv_tracks_queued'   },
+  { name: 'volume',          label: 'cv_volume'          },
+];
+
+let cvEnabled = localStorage.getItem(CV_KEY) === '1';
+const cvLast  = new Map();    // suffix → last value sent, so unchanged values cost nothing
+let cvTicker  = null;
+let cvTimer   = null;
+
+// MM:SS, growing to H:MM:SS only when it has to — a Companion button is small.
+function cvClock(seconds) {
+  const s  = Math.max(0, Math.round(Number(seconds) || 0));
+  const h  = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function cvVolume() { return String(Math.round(outputVolume * 100)); }
+
+// Nothing playing, nothing queued. Used when the feature is switched off and
+// when the page goes away, so a surface is never left frozen mid-track.
+function cvIdleSnapshot() {
+  return {
+    current_track: '', next_track: '',
+    elapsed: cvClock(0), remaining: cvClock(0), remaining_queue: cvClock(0),
+    status: 'stopped', tracks_queued: '0', volume: cvVolume(),
+  };
+}
+
+function cvSnapshot() {
+  const items = queue.map(queueItemInfo);
+  const qDur  = items.reduce((sum, x) => sum + x.dur, 0);
+  const rem   = active ? Math.max(0, activeRemaining()) : 0;
+  return {
+    current_track:   active ? activeDisplayName() : '',
+    next_track:      items.length ? items[0].name : '',
+    elapsed:         cvClock(active ? active.buffer.duration - rem : 0),
+    remaining:       cvClock(rem),
+    // Time until the board falls silent — what is left of the current track
+    // plus everything queued behind it. Matches the phone remote's queue clock.
+    remaining_queue: cvClock(qDur + rem),
+    status:          active ? (active.paused ? 'paused' : 'playing') : 'stopped',
+    tracks_queued:   String(items.length),
+    volume:          cvVolume(),
+  };
+}
+
+function cvSend(name, value) {
+  const url = companionApi(`custom-variable/${CV_PREFIX}${name}/value?value=${encodeURIComponent(value)}`);
+  if (url) fetch(url, { method: 'POST' }).catch(() => {});
+}
+
+function cvFlush(snapshot, { force = false } = {}) {
+  if (!cvEnabled || !localStorage.getItem('companionIp')) return;
+  for (const { name } of CV_VARS) {
+    const value = snapshot[name];
+    if (!force && cvLast.get(name) === value) continue;
+    cvLast.set(name, value);
+    cvSend(name, value);
+  }
+}
+
+function cvPush() {
+  if (!cvEnabled) return;
+  clearTimeout(cvTimer);
+  cvTimer = setTimeout(() => cvFlush(cvSnapshot()), CV_PUSH_DEBOUNCE);
+}
+
+// Only the running clocks need a heartbeat; everything else changes on an event.
+function cvSyncTicker() {
+  const want = cvEnabled && !!active && !active.paused;
+  if (want && !cvTicker) cvTicker = setInterval(() => cvFlush(cvSnapshot()), 1000);
+  else if (!want && cvTicker) { clearInterval(cvTicker); cvTicker = null; }
+}
+
+// Called from updateButtonStates() — the one place every transport change lands.
+function cvOnTransport() { cvSyncTicker(); cvPush(); }
+
+function setCompanionVars(on) {
+  const was = cvEnabled;
+  cvEnabled = !!on;
+  if (cvEnabled) localStorage.setItem(CV_KEY, '1'); else localStorage.removeItem(CV_KEY);
+  clearTimeout(cvTimer);
+  cvSyncTicker();
+  if (cvEnabled) {
+    // Companion has no idea what it missed (or which address it missed it at) —
+    // send the lot, not just the diff.
+    cvLast.clear();
+    cvFlush(cvSnapshot(), { force: true });
+  } else if (was) {
+    cvEnabled = true;                                   // one last write, then stop
+    cvFlush(cvIdleSnapshot(), { force: true });
+    cvEnabled = false;
+    cvLast.clear();
+  }
+}
+
+// Closing the tab leaves the variables wherever they stopped, which reads as
+// "still playing" on the surface. sendBeacon survives the teardown that a
+// fetch() started here would not.
+window.addEventListener('pagehide', () => {
+  if (!cvEnabled) return;
+  const idle = cvIdleSnapshot();
+  for (const { name } of CV_VARS) {
+    const url = companionApi(`custom-variable/${CV_PREFIX}${name}/value?value=${encodeURIComponent(idle[name])}`);
+    if (url) try { navigator.sendBeacon(url); } catch (_) {}
+  }
+});
+
+// …and undo that if the page comes back out of the bfcache still running.
+window.addEventListener('pageshow', e => {
+  if (!e.persisted || !cvEnabled) return;
+  cvLast.clear();
+  cvFlush(cvSnapshot(), { force: true });
+  cvSyncTicker();
+});
 
 // ── Settings dropdown ──────────────────────────────────────────────────────
 const settingsBtn      = document.getElementById('settingsBtn');
@@ -1669,11 +1813,39 @@ SB_API.on('cell:play', ({ index, record }) => {
 // ── Companion IP modal ─────────────────────────────────────────────────────
 const ipBackdrop = document.getElementById('ipBackdrop');
 const inputIp    = document.getElementById('inputIp');
-function openIpModal()  { inputIp.value = localStorage.getItem('companionIp') || ''; ipBackdrop.classList.add('open'); inputIp.focus(); inputIp.select(); }
+const inputCvOn  = document.getElementById('inputCompanionVars');
+
+// The list of variable names doubles as the reference the operator copies into
+// Companion, so it is generated from CV_VARS rather than written out in HTML —
+// one place defines the names.
+function renderCvVarList() {
+  const host = document.getElementById('cvVarList');
+  if (!host) return;
+  host.innerHTML = '';
+  CV_VARS.forEach(v => {
+    const row = document.createElement('div');
+    row.className = 'cv-var';
+    const code = document.createElement('code');
+    code.textContent = `$(custom:${CV_PREFIX}${v.name})`;
+    const desc = document.createElement('span');
+    desc.textContent = t(v.label);
+    row.appendChild(code); row.appendChild(desc);
+    host.appendChild(row);
+  });
+}
+
+function openIpModal()  {
+  inputIp.value = localStorage.getItem('companionIp') || '';
+  if (inputCvOn) inputCvOn.checked = cvEnabled;
+  renderCvVarList();
+  ipBackdrop.classList.add('open'); inputIp.focus(); inputIp.select();
+}
 function closeIpModal() { ipBackdrop.classList.remove('open'); }
 document.getElementById('btnIpSave').addEventListener('click', () => {
   const val = inputIp.value.trim();
   if (val) localStorage.setItem('companionIp', val); else localStorage.removeItem('companionIp');
+  // After the IP, so a first-time setup writes to the address just entered.
+  setCompanionVars(inputCvOn ? inputCvOn.checked : cvEnabled);
   closeIpModal();
 });
 document.getElementById('btnIpCancel').addEventListener('click', closeIpModal);
@@ -2439,10 +2611,17 @@ languageBackdrop.addEventListener('click', e => { if (e.target === languageBackd
 document.getElementById('menuLanguage').addEventListener('click', () => { closeAllTopbarMenus(); openLanguageModal(); });
 
 // ── What's New ─────────────────────────────────────────────────────────────
-const APP_VERSION = '1.12.2';
+const APP_VERSION = '1.13.0';
 // Public changelog, newest first. `added` = new features, `improved` =
 // enhancements, `fixed` = bug fixes. Base-only — no add-on details here.
 const CHANGELOG = [
+  {
+    version: '1.13.0',
+    date: '2026-08-19',
+    added: [
+      'Companion status variables — tick “Write status to Companion variables” in Settings → Set Companion IP and the board keeps eight custom variables up to date: what is playing, what is next, elapsed and remaining time, time left in the queue, stopped/paused/playing, how many tracks are queued, and the speaker volume. Put them on a surface button and the operator can run the show without looking at this screen. The modal lists the exact variable names to create in Companion.',
+    ],
+  },
   {
     version: '1.12.2',
     date: '2026-08-17',
@@ -2765,6 +2944,7 @@ async function exportConfig() {
       version:         3,
       exportedAt:      new Date().toISOString(),
       companionIp:     localStorage.getItem('companionIp') || '',
+      companionVars:   localStorage.getItem(CV_KEY) || '',
       decks:           JSON.parse(localStorage.getItem('sbDecks')  || 'null'),
       prefs:           JSON.parse(localStorage.getItem('sbPrefs')  || '{}'),
       theme:           localStorage.getItem('sbTheme') || 'dark',
@@ -2796,6 +2976,7 @@ async function exportConfig() {
 // reaches add-ons that are currently loaded.
 async function applyImport(config, zip) {
   if (config.companionIp) localStorage.setItem('companionIp', config.companionIp); else localStorage.removeItem('companionIp');
+  if (config.companionVars) localStorage.setItem(CV_KEY, '1'); else localStorage.removeItem(CV_KEY);
   if (config.decks !== undefined && config.decks !== null) localStorage.setItem('sbDecks', JSON.stringify(config.decks));
   if (config.prefs  !== undefined) localStorage.setItem('sbPrefs',  JSON.stringify(config.prefs));
   if (config.theme  !== undefined) localStorage.setItem('sbTheme',  config.theme);

@@ -62,7 +62,12 @@ Soundboard x Companion/
   index, survive deck switches and reloads (`localStorage.sbSession`), and
   End Session unmarks everything.
 - **Companion integration:** `POST /api/location/<page/row/col>/press` on click;
-  Companion IP set in a modal (`localStorage.companionIp`).
+  Companion IP set in a modal (`localStorage.companionIp`). The same modal has an
+  opt-in **status variables** tickbox (`localStorage.sbCompanionVars`): the board
+  keeps eight Companion custom variables current — `sbz_current_track`,
+  `sbz_next_track`, `sbz_elapsed`, `sbz_remaining`, `sbz_remaining_queue`,
+  `sbz_status`, `sbz_tracks_queued`, `sbz_volume` — so a surface button can show
+  the show state without anyone looking at the screen.
 - **Drag-to-rearrange** buttons (lock/unlock), **Light/Dark** theme, **Preferences**,
   **Add-ons** manager, **Language**, and **Export/Import** (ZIP).
 - **First-run Guided Tour** (see below), replayable from Settings → Guided Tour.
