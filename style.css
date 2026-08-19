@@ -974,6 +974,40 @@ body.played-red .cell.session-played:not(.playing):not(.fading)::after { color: 
   font-weight: 600;
 }
 
+/* Companion status variables — the reference list in the Companion IP modal. */
+.cv-var-list {
+  margin-top: 8px;
+  max-height: 148px;
+  overflow-y: auto;
+  border: 1px solid #2e2e2e;
+  border-radius: 4px;
+  background: #232323;
+}
+
+.cv-var {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.cv-var + .cv-var { border-top: 1px solid #2a2a2a; }
+
+.cv-var code {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  color: #7fb2e5;
+  user-select: all;
+}
+
+.cv-var span {
+  font-size: 0.68rem;
+  color: #777;
+  text-align: right;
+  margin-left: auto;
+}
+
 .file-row {
   display: flex;
   align-items: center;
@@ -1337,6 +1371,10 @@ body.light-mode {
 
 .light-mode .checkbox-label { color: #333; }
 .light-mode .field-hint { color: #888; }
+.light-mode .cv-var-list { background: #f4f4f4; border-color: #d8d8d8; }
+.light-mode .cv-var + .cv-var { border-top-color: #e2e2e2; }
+.light-mode .cv-var code { color: #2a6090; }
+.light-mode .cv-var span { color: #888; }
 .light-mode .file-name { color: #888; }
 .light-mode .file-name.has-file { color: #2a6090; }
 

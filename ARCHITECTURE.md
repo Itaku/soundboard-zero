@@ -252,6 +252,43 @@ strings registered via `addStrings(locale, …)`, then the key itself.
 attributes; `inject()` and modal helpers call it on what they insert. Changing
 language reloads the page.
 
+## Companion integration
+
+Two one-way HTTP calls to Companion's HTTP API at `http://<companionIp>:8000`,
+both fire-and-forget (`.catch(() => {})`) — the board never waits on Companion
+and never surfaces its errors mid-show. `companionApi(path)` builds the URL and
+returns `null` when no IP is set, which is what gates both features.
+
+- **Triggers** — `triggerCompanion('<page>/<row>/<col>')` →
+  `POST /api/location/<page/row/col>/press`, on every pad fire.
+- **Status variables** — opt-in (`localStorage.sbCompanionVars === '1'`, tickbox
+  in the Companion IP modal). The board mirrors its state into eight Companion
+  *custom variables*, one `POST /api/custom-variable/sbz_<name>/value?value=…`
+  per variable (that is the shape of the API — there is no batch form).
+
+`CV_VARS` is the single source of truth for the eight suffixes; the modal's
+reference list is rendered from it, so the names shown to the operator can't
+drift from the names sent. `cvSnapshot()` builds all eight values from live
+state, and `cvFlush()` sends only the ones whose value changed since the last
+send (`cvLast`). That caching is what makes the design affordable:
+
+- `cvOnTransport()` hangs off `updateButtonStates()` — the one place every
+  transport change already lands — and `updateQueueDisplay()` calls `cvPush()`
+  for queue edits that never touch the transport. Both debounce 80 ms.
+- A 1 Hz ticker runs **only** while a track is actually running
+  (`active && !active.paused`), because only the clocks tick. With the cache in
+  front of it that is three requests a second, not eight.
+- Turning the feature off, and `pagehide`, write one final idle snapshot
+  (`cvIdleSnapshot()` — empty names, `00:00`, `stopped`) so a surface is never
+  left frozen showing a track that stopped. The unload path uses
+  `navigator.sendBeacon`; a `fetch()` started there would not survive teardown.
+
+`sbz_remaining_queue` is time-until-silence — what is left of the current track
+plus every queued duration — matching the phone remote's queue clock, not the
+bare sum of the queue. Both calls are plain-HTTP and LAN-only, so they are
+blocked as mixed content on an HTTPS deployment; that is inherent to Companion's
+API and the same for triggers, which have always worked this way.
+
 ## Relay link — WebRTC Output & Remote Control
 
 Both features key off one **session ID** (`localStorage.sbWebrtcOut.session`,

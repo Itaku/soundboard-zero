@@ -135,6 +135,14 @@
         <input type="text" id="inputIp" data-i18n-placeholder="ip_placeholder" placeholder="e.g. 192.168.1.100" autocomplete="off" spellcheck="false">
         <span class="field-hint" data-i18n-html="ip_hint">Make sure <strong>HTTP API</strong> is enabled in Companion&nbsp;→&nbsp;Settings&nbsp;→&nbsp;Protocols.</span>
       </div>
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="inputCompanionVars">
+          <span data-i18n="ip_vars">Write status to Companion variables</span>
+        </label>
+        <span class="field-hint" data-i18n="ip_vars_hint">Keeps these custom variables up to date so a surface button can show what is playing. Create them in Companion → Variables → Custom Variables.</span>
+        <div class="cv-var-list" id="cvVarList"></div>
+      </div>
       <div class="modal-actions">
         <button id="btnIpSave" class="btn-primary" data-i18n="btn_save">Save</button>
         <button id="btnIpCancel" class="btn-secondary" data-i18n="btn_cancel">Cancel</button>

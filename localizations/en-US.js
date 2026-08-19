@@ -85,6 +85,16 @@ window.SB_LOCALE = {
     ip_label:                 'IP Address',
     ip_placeholder:           'e.g. 192.168.1.100',
     ip_hint:                  'Make sure <strong>HTTP API</strong> is enabled in Companion → Settings → Protocols.',
+    ip_vars:                  'Write status to Companion variables',
+    ip_vars_hint:             'Keeps these custom variables up to date so a surface button can show what is playing. Create them in Companion → Variables → Custom Variables.',
+    cv_current_track:         'Track playing now',
+    cv_next_track:            'Next track in the queue',
+    cv_elapsed:               'Elapsed on the current track',
+    cv_remaining:             'Left on the current track',
+    cv_remaining_queue:       'Left in the queue, current track included',
+    cv_status:                'stopped / paused / playing',
+    cv_tracks_queued:         'Tracks waiting in the queue',
+    cv_volume:                'Speaker volume, 0–100',
 
     // Preferences modal
     prefs_title:              'Preferences',
